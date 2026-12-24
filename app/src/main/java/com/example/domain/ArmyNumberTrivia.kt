@@ -10,8 +10,16 @@ data class ArmyNumberBadge(
 
 object ArmyNumberTrivia {
 
+    @Volatile
+    private var remoteNicknames: Map<Long, String> = emptyMap()
+
+    fun setRemoteNicknames(overrides: Map<Long, String>) {
+        remoteNicknames = overrides
+    }
+
     fun nicknameFor(n: Long): String? {
         if (n < 0) return null
+        remoteNicknames[n]?.takeIf { it.isNotBlank() }?.let { return it }
         val exact = when (n) {
             0L -> "ДМБ! Домой!"
             1L -> "Кол · Финальный рывок"

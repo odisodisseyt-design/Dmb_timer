@@ -20,6 +20,10 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Вшитый репозиторий для тихого автообновления и синхронизации контента (формат: "owner/repo")
+    buildConfigField("String", "GITHUB_UPDATE_REPO", "\"odisodisseyt-design/Dmb_timer\"")
+    buildConfigField("String", "GITHUB_CONTENT_BRANCH", "\"main\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

@@ -36,6 +36,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,10 +51,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.AppUpdateInfo
 import com.example.data.DmbDatabase
 import com.example.data.DmbEventEntity
 import com.example.data.DmbPreferencesStore
 import com.example.data.DmbRepository
+import com.example.data.GitHubUpdateManager
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.EventsScreen
 import com.example.ui.screens.ProfileScreen
@@ -81,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
         val preferencesStore = DmbPreferencesStore(applicationContext)
         val database = DmbDatabase.getInstance(applicationContext)
+        GitHubUpdateManager.loadCachedContent(applicationContext)
         val repository = DmbRepository(
             preferencesStore = preferencesStore,
             eventDao = database.eventDao(),
@@ -122,6 +127,26 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     var currentTab by remember { mutableStateOf(DmbTab.TIMER) }
     var showEventSheet by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<DmbEventEntity?>(null) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+
+    LaunchedEffect(Unit) {
+        GitHubUpdateManager.syncLightweightContent(context)
+        availableUpdate = GitHubUpdateManager.checkForAppUpdate(context)
+    }
+
+    availableUpdate?.let { info ->
+        UpdateAvailableDialog(
+            updateInfo = info,
+            onUpdateNow = {
+                GitHubUpdateManager.openUpdateUrl(context, info.downloadUrl)
+                availableUpdate = null
+            },
+            onLater = {
+                GitHubUpdateManager.dismissVersion(context, info.versionName)
+                availableUpdate = null
+            },
+        )
+    }
 
     BackHandler(enabled = currentTab != DmbTab.TIMER) {
         currentTab = DmbTab.TIMER

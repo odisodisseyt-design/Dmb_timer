@@ -77,6 +77,13 @@ object DmbCalculator {
     private const val MILLIS_PER_HOUR = 60L * MILLIS_PER_MINUTE
     private const val MILLIS_PER_DAY = 24L * MILLIS_PER_HOUR
 
+    @Volatile
+    private var remoteQuotes: List<ArmyQuote> = emptyList()
+
+    fun setRemoteQuotes(quotesList: List<ArmyQuote>) {
+        remoteQuotes = quotesList.filter { it.text.isNotBlank() }
+    }
+
     private val quotes = listOf(
         ArmyQuote(
             text = "Дембель неизбежен, как рассвет — каждый пройденный день приближает дорогу домой.",
@@ -173,8 +180,9 @@ object DmbCalculator {
         val remainingMeals = if (status == ServiceStatus.COMPLETED) 0L else remainingDaysExact * 3L
 
         val percentStr = String.format(Locale.US, "%.2f%%", progress * 100f)
-        val dayOfYearIndex = abs((nowMillis / MILLIS_PER_DAY).toInt()) % quotes.size
-        val quote = quotes[dayOfYearIndex]
+        val activeQuotes = remoteQuotes.ifEmpty { quotes }
+        val dayOfYearIndex = abs((nowMillis / MILLIS_PER_DAY).toInt()) % activeQuotes.size
+        val quote = activeQuotes[dayOfYearIndex]
         val draftLabel = DateUtils.draftSeasonLabel(startMillis)
 
         val shareText = buildShareText(
