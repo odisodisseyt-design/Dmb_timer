@@ -1,0 +1,284 @@
+package com.example
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.EventNote
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.DmbDatabase
+import com.example.data.DmbEventEntity
+import com.example.data.DmbPreferencesStore
+import com.example.data.DmbRepository
+import com.example.ui.screens.CalendarScreen
+import com.example.ui.screens.EventsScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.TimerScreen
+import com.example.ui.theme.DmbTimerTheme
+import com.example.ui.theme.ThemeMode
+import com.example.viewmodel.DmbViewModel
+
+private enum class DmbTab(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String,
+) {
+    TIMER("Таймер", Icons.Rounded.Schedule, Icons.Outlined.Schedule, "nav_timer"),
+    CALENDAR("Календарь", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_calendar"),
+    EVENTS("События", Icons.Rounded.EventNote, Icons.Outlined.EventNote, "nav_events"),
+    PROFILE("Профиль", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile"),
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val preferencesStore = DmbPreferencesStore(applicationContext)
+        val database = DmbDatabase.getInstance(applicationContext)
+        val repository = DmbRepository(
+            preferencesStore = preferencesStore,
+            eventDao = database.eventDao(),
+            comradeDao = database.comradeDao(),
+            dailyNoteDao = database.dailyNoteDao(),
+        )
+
+        setContent {
+            val viewModel: DmbViewModel = viewModel(factory = DmbViewModel.Factory(repository))
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (uiState.settings.themeMode) {
+                ThemeMode.DARK -> true
+                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM -> systemDark
+            }
+            val view = LocalView.current
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !isDark
+                controller.isAppearanceLightNavigationBars = !isDark
+            }
+
+            DmbTimerTheme(
+                themeMode = uiState.settings.themeMode,
+                accentPalette = uiState.settings.accentPalette,
+            ) {
+                DmbAppRoot(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DmbAppRoot(viewModel: DmbViewModel) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var currentTab by remember { mutableStateOf(DmbTab.TIMER) }
+    var showEventSheet by remember { mutableStateOf(false) }
+    var editingEvent by remember { mutableStateOf<DmbEventEntity?>(null) }
+
+    BackHandler(enabled = currentTab != DmbTab.TIMER) {
+        currentTab = DmbTab.TIMER
+    }
+
+    val shareText: (String) -> Unit = { text ->
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, "Поделиться прогрессом ДМБ"))
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 700.dp
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp,
+                    ) {
+                        DmbTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label,
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                                modifier = Modifier.testTag(tab.testTag),
+                            )
+                        }
+                    }
+                }
+            },
+            floatingActionButton = {
+                if (currentTab == DmbTab.EVENTS) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            editingEvent = null
+                            showEventSheet = true
+                        },
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Событие") },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("fab_add_event"),
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ) {
+                        DmbTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label,
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                                modifier = Modifier.testTag("rail_${tab.testTag}"),
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f)) {
+                    when (currentTab) {
+                        DmbTab.TIMER -> TimerScreen(
+                            uiState = uiState,
+                            onSelectUnit = viewModel::selectCounterUnit,
+                            onSelectDialStyle = viewModel::updateDialStyle,
+                            onToggleAmbientEmbers = viewModel::updateAmbientEmbers,
+                            onSelectAccentPalette = viewModel::updateAccentPalette,
+                            onSelectThemeMode = viewModel::updateThemeMode,
+                            onSaveComrade = viewModel::saveComrade,
+                            onDeleteComrade = viewModel::deleteComrade,
+                            onShare = shareText,
+                            onOpenEvents = { currentTab = DmbTab.EVENTS },
+                            onOpenCalendar = { currentTab = DmbTab.CALENDAR },
+                            onOpenProfile = { currentTab = DmbTab.PROFILE },
+                        )
+
+                        DmbTab.CALENDAR -> CalendarScreen(
+                            uiState = uiState,
+                            onSaveDailyNote = viewModel::saveDailyNote,
+                        )
+
+                        DmbTab.EVENTS -> EventsScreen(
+                            uiState = uiState,
+                            onSelectFilter = viewModel::selectMilestoneFilter,
+                            onSaveEvent = viewModel::saveCustomEvent,
+                            onDeleteEvent = viewModel::deleteCustomEvent,
+                            showEditorSheet = showEventSheet,
+                            editingEvent = editingEvent,
+                            onOpenAddEvent = {
+                                editingEvent = null
+                                showEventSheet = true
+                            },
+                            onOpenEditEvent = { event ->
+                                editingEvent = event
+                                showEventSheet = true
+                            },
+                            onDismissSheet = { showEventSheet = false },
+                        )
+
+                        DmbTab.PROFILE -> ProfileScreen(
+                            uiState = uiState,
+                            onUpdateStartDate = viewModel::updateStartDate,
+                            onUpdateEndDate = viewModel::updateEndDate,
+                            onApplyOneYear = viewModel::applyOneYearFromStart,
+                            onUpdateProfile = viewModel::updateProfile,
+                            onUpdateThemeMode = viewModel::updateThemeMode,
+                            onUpdateAccentPalette = viewModel::updateAccentPalette,
+                            onUpdateShowSeconds = viewModel::updateShowSeconds,
+                            onUpdateShowFunCounters = viewModel::updateShowFunCounters,
+                            onShare = shareText,
+                            onResetAll = viewModel::resetAll,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
