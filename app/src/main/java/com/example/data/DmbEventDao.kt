@@ -12,6 +12,9 @@ interface DmbEventDao {
     @Query("SELECT * FROM dmb_events ORDER BY dateMillis ASC")
     fun observeAll(): Flow<List<DmbEventEntity>>
 
+    @Query("SELECT * FROM dmb_events WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): DmbEventEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(event: DmbEventEntity): Long
 

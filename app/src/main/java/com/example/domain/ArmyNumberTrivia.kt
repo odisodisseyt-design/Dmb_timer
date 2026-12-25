@@ -165,16 +165,55 @@ object ArmyNumberTrivia {
         val end = DateUtils.startOfLocalDay(endMillis)
         val todayBadges = badgesForDay(today, start, end, today)
 
+        if (end < start) return todayBadges to null
+
+        val total = DateUtils.daysBetween(start, end).coerceAtLeast(1L)
+        val firstCursor = maxOf(DateUtils.addDaysLocal(today, 1), start)
+        if (firstCursor > end) return todayBadges to null
+
+        var passed = DateUtils.daysBetween(start, firstCursor)
+        var left = DateUtils.daysBetween(firstCursor, end)
+        var diffFromToday = DateUtils.daysBetween(today, firstCursor)
         var nextBadge: ArmyNumberBadge? = null
-        var cursor = maxOf(DateUtils.addDaysLocal(today, 1), start)
+
         var checked = 0
-        while (cursor <= end && checked < 400) {
-            val found = badgesForDay(cursor, start, end, today)
-            if (found.isNotEmpty()) {
-                nextBadge = found.first()
+        while (left >= 0L && checked < 400) {
+            if (total >= 20L && passed == total / 2L) {
+                nextBadge = ArmyNumberBadge(
+                    number = passed,
+                    label = "Экватор — ровно 50%",
+                    isPassedMetric = true,
+                    dateMillis = DateUtils.addDaysLocal(firstCursor, checked),
+                    daysFromToday = diffFromToday,
+                )
                 break
             }
-            cursor = DateUtils.addDaysLocal(cursor, 1)
+            if (passed > 0L) {
+                nicknameFor(passed, isPassedMetric = true)?.let { nick ->
+                    nextBadge = ArmyNumberBadge(
+                        number = passed,
+                        label = nick,
+                        isPassedMetric = true,
+                        dateMillis = DateUtils.addDaysLocal(firstCursor, checked),
+                        daysFromToday = diffFromToday,
+                    )
+                }
+                if (nextBadge != null) break
+            }
+            nicknameFor(left, isPassedMetric = false)?.let { nick ->
+                nextBadge = ArmyNumberBadge(
+                    number = left,
+                    label = nick,
+                    isPassedMetric = false,
+                    dateMillis = DateUtils.addDaysLocal(firstCursor, checked),
+                    daysFromToday = diffFromToday,
+                )
+            }
+            if (nextBadge != null) break
+
+            passed++
+            left--
+            diffFromToday++
             checked++
         }
         return todayBadges to nextBadge

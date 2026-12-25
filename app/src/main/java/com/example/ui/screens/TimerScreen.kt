@@ -157,7 +157,7 @@ fun TimerScreen(
         onSelectAccentPalette(next)
     }
 
-    val profileSubtitle = remember(settings) {
+    val profileSubtitle = remember(settings.soldierName, settings.rank, settings.branch, settings.unit) {
         buildString {
             if (settings.soldierName.isNotBlank()) {
                 append(settings.rank.displayName)
@@ -955,16 +955,20 @@ private fun LiveCountdownSection(
     isPixel: Boolean,
 ) {
     val ext = LocalDmbExtendedColors.current
-    val pulseTransition = rememberInfiniteTransition(label = "live_dot")
-    val dotAlpha by pulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "live_dot_alpha",
-    )
+    val dotAlpha = if (snapshot.status != ServiceStatus.COMPLETED) {
+        val pulseTransition = rememberInfiniteTransition(label = "live_dot")
+        pulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "live_dot_alpha",
+        ).value
+    } else {
+        1f
+    }
 
     val items = buildList {
         add(
@@ -1131,77 +1135,6 @@ private fun LiveCountdownSection(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DayProgressStripCard(snapshot: DmbSnapshot, isPixel: Boolean) {
-    val ext = LocalDmbExtendedColors.current
-    val dayPercent = (snapshot.dayProgressFraction * 100f).toInt().coerceIn(0, 100)
-    val cardShape = if (isPixel) RoundedCornerShape(2.dp) else RoundedCornerShape(18.dp)
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("day_progress_card"),
-        shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(if (isPixel) 2.dp else 1.dp, if (isPixel) PixelBezelOuter else ext.cardBorder),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WbTwilight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "ТЕКУЩИЕ СУТКИ · $dayPercent%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = "до полуночи ${snapshot.dayHoursLeft} ч ${snapshot.dayMinutesLeft} мин",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = JetBrainsMonoFontFamily,
-                    ),
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-            }
-            if (isPixel) {
-                PixelRetroBar(
-                    progress = snapshot.dayProgressFraction,
-                    height = 14.dp,
-                    fillColor = MaterialTheme.colorScheme.secondary,
-                    fillShadowColor = Color(0xFFB56E1D),
-                )
-            } else {
-                LinearProgressIndicator(
-                    progress = { snapshot.dayProgressFraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = MaterialTheme.colorScheme.secondary,
-                    trackColor = ext.ringTrack,
-                )
             }
         }
     }

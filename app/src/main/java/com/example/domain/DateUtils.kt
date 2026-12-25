@@ -9,9 +9,41 @@ import kotlin.math.abs
 
 object DateUtils {
     private val ruLocale = Locale.forLanguageTag("ru-RU")
+    private const val DAY_MS = 86_400_000.0
+
+    private val threadCalendar = object : ThreadLocal<Calendar>() {
+        override fun initialValue(): Calendar = Calendar.getInstance()
+    }
+    private val shortDateFmt = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd.MM.yyyy", ruLocale)
+    }
+    private val longDateFmt = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("d MMMM yyyy", ruLocale)
+    }
+    private val dayMonthFmt = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("d MMM", ruLocale)
+    }
+
+    private fun localCalendar(): Calendar {
+        val cal = threadCalendar.get() ?: Calendar.getInstance().also { threadCalendar.set(it) }
+        val tz = TimeZone.getDefault()
+        if (cal.timeZone.id != tz.id) {
+            cal.timeZone = tz
+        }
+        return cal
+    }
+
+    private fun syncedFormat(holder: ThreadLocal<SimpleDateFormat>, pattern: String): SimpleDateFormat {
+        val fmt = holder.get() ?: SimpleDateFormat(pattern, ruLocale).also { holder.set(it) }
+        val tz = TimeZone.getDefault()
+        if (fmt.timeZone.id != tz.id) {
+            fmt.timeZone = tz
+        }
+        return fmt
+    }
 
     fun startOfLocalDay(epochMillis: Long): Long {
-        val cal = Calendar.getInstance()
+        val cal = localCalendar()
         cal.timeInMillis = epochMillis
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
@@ -21,21 +53,20 @@ object DateUtils {
     }
 
     fun addDaysLocal(epochMillis: Long, days: Int): Long {
-        val cal = Calendar.getInstance()
+        val cal = localCalendar()
         cal.timeInMillis = startOfLocalDay(epochMillis)
         cal.add(Calendar.DAY_OF_YEAR, days)
         return cal.timeInMillis
     }
 
     fun localDayToUtcPickerMillis(localMillis: Long): Long {
-        val local = Calendar.getInstance().apply { timeInMillis = localMillis }
+        val local = localCalendar().apply { timeInMillis = localMillis }
+        val year = local.get(Calendar.YEAR)
+        val month = local.get(Calendar.MONTH)
+        val day = local.get(Calendar.DAY_OF_MONTH)
         return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             clear()
-            set(
-                local.get(Calendar.YEAR),
-                local.get(Calendar.MONTH),
-                local.get(Calendar.DAY_OF_MONTH),
-            )
+            set(year, month, day)
         }.timeInMillis
     }
 
@@ -43,22 +74,18 @@ object DateUtils {
         val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
             timeInMillis = utcMillis
         }
-        return Calendar.getInstance().apply {
+        val year = utc.get(Calendar.YEAR)
+        val month = utc.get(Calendar.MONTH)
+        val day = utc.get(Calendar.DAY_OF_MONTH)
+        return localCalendar().apply {
             clear()
-            set(
-                utc.get(Calendar.YEAR),
-                utc.get(Calendar.MONTH),
-                utc.get(Calendar.DAY_OF_MONTH),
-                0,
-                0,
-                0,
-            )
+            set(year, month, day, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
     }
 
     fun createLocalDate(year: Int, monthZeroBased: Int, dayOfMonth: Int): Long {
-        return Calendar.getInstance().apply {
+        return localCalendar().apply {
             clear()
             set(year, monthZeroBased, dayOfMonth, 0, 0, 0)
             set(Calendar.MILLISECOND, 0)
@@ -66,22 +93,19 @@ object DateUtils {
     }
 
     fun formatShortDate(epochMillis: Long): String {
-        val fmt = SimpleDateFormat("dd.MM.yyyy", ruLocale)
-        return fmt.format(Date(epochMillis))
+        return syncedFormat(shortDateFmt, "dd.MM.yyyy").format(Date(epochMillis))
     }
 
     fun formatLongDate(epochMillis: Long): String {
-        val fmt = SimpleDateFormat("d MMMM yyyy", ruLocale)
-        return fmt.format(Date(epochMillis))
+        return syncedFormat(longDateFmt, "d MMMM yyyy").format(Date(epochMillis))
     }
 
     fun formatDayMonth(epochMillis: Long): String {
-        val fmt = SimpleDateFormat("d MMM", ruLocale)
-        return fmt.format(Date(epochMillis)).replace(".", "")
+        return syncedFormat(dayMonthFmt, "d MMM").format(Date(epochMillis)).replace(".", "")
     }
 
     fun draftSeasonLabel(epochMillis: Long): String {
-        val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
+        val cal = localCalendar().apply { timeInMillis = epochMillis }
         val month = cal.get(Calendar.MONTH)
         val year = cal.get(Calendar.YEAR)
         return when (month) {
@@ -93,24 +117,30 @@ object DateUtils {
     }
 
     /**
-     * Возвращает ближайший прошедший приказ об увольнении (27 марта или 27 сентября),
-     * попадающий в диапазон [startMillis, endMillis], либо null, если ни один приказ не попадает внутрь службы.
+     * Возвращает ближайший приказ об увольнении (27 марта или 27 сентября),
+     * строго попадающий внутрь срока службы (startMillis, endMillis), либо null.
      */
     fun findOrderDateOrNull(startMillis: Long, endMillis: Long): Long? {
         val startDay = startOfLocalDay(startMillis)
         val endDay = startOfLocalDay(endMillis)
         if (endDay <= startDay) return null
 
-        val endCal = Calendar.getInstance().apply { timeInMillis = endDay }
+        val endCal = localCalendar().apply { timeInMillis = endDay }
         val endYear = endCal.get(Calendar.YEAR)
-        val candidates = listOf(
+        val candidates = longArrayOf(
             createLocalDate(endYear - 1, Calendar.MARCH, 27),
             createLocalDate(endYear - 1, Calendar.SEPTEMBER, 27),
             createLocalDate(endYear, Calendar.MARCH, 27),
             createLocalDate(endYear, Calendar.SEPTEMBER, 27),
-        ).sorted()
+        )
 
-        return candidates.lastOrNull { it in startDay..endDay }
+        var best: Long? = null
+        for (candidate in candidates) {
+            if (candidate > startDay && candidate < endDay && (best == null || candidate > best)) {
+                best = candidate
+            }
+        }
+        return best
     }
 
     fun findOrderDate(startMillis: Long, endMillis: Long): Long {
@@ -123,7 +153,7 @@ object DateUtils {
         val a = startOfLocalDay(fromMillis)
         val b = startOfLocalDay(toMillis)
         val diff = b - a
-        return Math.round(diff.toDouble() / 86_400_000.0)
+        return Math.round(diff.toDouble() / DAY_MS)
     }
 
     fun pluralRu(value: Long, one: String, few: String, many: String): String {

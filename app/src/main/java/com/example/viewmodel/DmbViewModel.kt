@@ -24,8 +24,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -85,6 +87,32 @@ data class DmbUiState(
     val isReady: Boolean = false,
 )
 
+private data class DayCacheKey(
+    val settings: DmbSettings,
+    val events: List<DmbEventEntity>,
+    val comrades: List<ComradeEntity>,
+    val notes: List<DailyNoteEntity>,
+    val todayDayMillis: Long,
+)
+
+private data class ComradeBounds(
+    val entity: ComradeEntity,
+    val start: Long,
+    val end: Long,
+    val totalMs: Long,
+    val totalDays: Long,
+)
+
+private data class DayCacheValue(
+    val milestones: List<MilestoneItem>,
+    val nextMilestone: MilestoneItem?,
+    val notesMap: Map<Long, String>,
+    val todayTrivia: List<ArmyNumberBadge>,
+    val nextTrivia: ArmyNumberBadge?,
+    val checkInStatus: CheckInStatus,
+    val comradeBounds: List<ComradeBounds>,
+)
+
 class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
 
     private val tickerFlow = flow {
@@ -98,6 +126,18 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
 
     private val selectedUnitFlow = MutableStateFlow(CounterUnit.DAYS)
     private val milestoneFilterFlow = MutableStateFlow(MilestoneFilter.ALL)
+
+    val themeConfig: StateFlow<Pair<ThemeMode, AccentPalette>> = repository.settings
+        .map { it.themeMode to it.accentPalette }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = ThemeMode.DARK to AccentPalette.OLIVE_BRASS,
+        )
+
+    private var cachedDayKey: DayCacheKey? = null
+    private var cachedDayValue: DayCacheValue? = null
 
     val uiState: StateFlow<DmbUiState> = combine(
         repository.settings,
@@ -119,26 +159,58 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         val unit = values[5] as CounterUnit
         val filter = values[6] as MilestoneFilter
 
-        val snapshot = DmbCalculator.calculate(settings, now)
-        val milestones = DmbCalculator.buildMilestones(settings, events, now)
-        val next = milestones.firstOrNull { !it.isPassed }
-        val comradeStatuses = rawComrades
-            .map { calculateComradeStatus(it, now) }
-            .sortedByDescending { it.progressFraction }
-        val notesMap = rawNotes.associate { DateUtils.startOfLocalDay(it.dayMillis) to it.text }
-        val (todayTrivia, nextTrivia) = ArmyNumberTrivia.findTodayAndNextSpecial(
-            startMillis = settings.startDateMillis,
-            endMillis = settings.endDateMillis,
-            todayMillis = now,
+        val todayDayMillis = DateUtils.startOfLocalDay(now)
+        val dayKey = DayCacheKey(
+            settings = settings,
+            events = events,
+            comrades = rawComrades,
+            notes = rawNotes,
+            todayDayMillis = todayDayMillis,
         )
-        val checkInStatus = computeCheckInStatus(settings, now)
-
-        val effectiveUnit = if (!settings.showFunCounters && unit in setOf(
-                CounterUnit.BANYAS,
-                CounterUnit.SLEEPS,
-                CounterUnit.MEALS,
+        val dayData = if (dayKey == cachedDayKey && cachedDayValue != null) {
+            cachedDayValue!!
+        } else {
+            val milestones = DmbCalculator.buildMilestones(settings, events, todayDayMillis)
+            val next = milestones.firstOrNull { !it.isPassed }
+            val notesMap = rawNotes.associate { DateUtils.startOfLocalDay(it.dayMillis) to it.text }
+            val (todayTrivia, nextTrivia) = ArmyNumberTrivia.findTodayAndNextSpecial(
+                startMillis = settings.startDateMillis,
+                endMillis = settings.endDateMillis,
+                todayMillis = todayDayMillis,
             )
-        ) {
+            val checkInStatus = computeCheckInStatus(settings, todayDayMillis)
+            val bounds = rawComrades.map { entity ->
+                val start = DateUtils.startOfLocalDay(entity.startDateMillis)
+                val minEnd = DateUtils.addDaysLocal(start, 1)
+                val end = DateUtils.startOfLocalDay(entity.endDateMillis).coerceAtLeast(minEnd)
+                ComradeBounds(
+                    entity = entity,
+                    start = start,
+                    end = end,
+                    totalMs = max(end - start, 86_400_000L),
+                    totalDays = max(DateUtils.daysBetween(start, end), 1L),
+                )
+            }
+            DayCacheValue(
+                milestones = milestones,
+                nextMilestone = next,
+                notesMap = notesMap,
+                todayTrivia = todayTrivia,
+                nextTrivia = nextTrivia,
+                checkInStatus = checkInStatus,
+                comradeBounds = bounds,
+            ).also {
+                cachedDayKey = dayKey
+                cachedDayValue = it
+            }
+        }
+
+        val snapshot = DmbCalculator.calculate(settings, now)
+        val comradeStatuses = dayData.comradeBounds
+            .map { calculateComradeStatus(it, todayDayMillis, now) }
+            .sortedByDescending { it.progressFraction }
+
+        val effectiveUnit = if (!settings.showFunCounters && unit in FUN_COUNTER_UNITS) {
             CounterUnit.DAYS
         } else {
             unit
@@ -146,16 +218,16 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         DmbUiState(
             settings = settings,
             snapshot = snapshot,
-            milestones = milestones,
-            nextMilestone = next,
+            milestones = dayData.milestones,
+            nextMilestone = dayData.nextMilestone,
             comrades = comradeStatuses,
-            dailyNotes = notesMap,
-            todayTrivia = todayTrivia,
-            nextTrivia = nextTrivia,
-            checkInStatus = checkInStatus,
+            dailyNotes = dayData.notesMap,
+            todayTrivia = dayData.todayTrivia,
+            nextTrivia = dayData.nextTrivia,
+            checkInStatus = dayData.checkInStatus,
             selectedUnit = effectiveUnit,
             milestoneFilter = filter,
-            todayDayMillis = DateUtils.startOfLocalDay(now),
+            todayDayMillis = todayDayMillis,
             isReady = true,
         )
     }.stateIn(
@@ -164,33 +236,31 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         initialValue = DmbUiState(),
     )
 
-    private fun calculateComradeStatus(entity: ComradeEntity, nowMillis: Long): ComradeStatus {
+    private fun calculateComradeStatus(
+        bounds: ComradeBounds,
+        today: Long,
+        nowMillis: Long,
+    ): ComradeStatus {
         val dayMs = 86_400_000L
-        val start = DateUtils.startOfLocalDay(entity.startDateMillis)
-        val minEnd = DateUtils.addDaysLocal(start, 1)
-        val end = DateUtils.startOfLocalDay(entity.endDateMillis).coerceAtLeast(minEnd)
-        val totalMs = max(end - start, dayMs)
-        val totalDays = max(DateUtils.daysBetween(start, end), 1L)
-        val today = DateUtils.startOfLocalDay(nowMillis)
-        val elapsedMs = (nowMillis - start).coerceIn(0L, totalMs)
-        val progress = (elapsedMs.toDouble() / totalMs.toDouble()).toFloat().coerceIn(0f, 1f)
-        val isCompleted = nowMillis >= end
+        val elapsedMs = (nowMillis - bounds.start).coerceIn(0L, bounds.totalMs)
+        val progress = (elapsedMs.toDouble() / bounds.totalMs.toDouble()).toFloat().coerceIn(0f, 1f)
+        val isCompleted = nowMillis >= bounds.end
         val passedDays = when {
-            nowMillis < start -> 0L
-            isCompleted -> totalDays
-            else -> DateUtils.daysBetween(start, today).coerceIn(0L, totalDays)
+            nowMillis < bounds.start -> 0L
+            isCompleted -> bounds.totalDays
+            else -> DateUtils.daysBetween(bounds.start, today).coerceIn(0L, bounds.totalDays)
         }
         val remainingDays = when {
             isCompleted -> 0L
-            nowMillis < start -> ceil((end - nowMillis).toDouble() / dayMs).toLong().coerceAtLeast(0L)
-            else -> DateUtils.daysBetween(today, end).coerceAtLeast(0L)
+            nowMillis < bounds.start -> ceil((bounds.end - nowMillis).toDouble() / dayMs).toLong().coerceAtLeast(0L)
+            else -> DateUtils.daysBetween(today, bounds.end).coerceAtLeast(0L)
         }
         return ComradeStatus(
-            entity = entity,
+            entity = bounds.entity,
             progressFraction = progress,
             passedDays = passedDays,
             remainingDays = remainingDays,
-            totalDays = totalDays,
+            totalDays = bounds.totalDays,
             isCompleted = isCompleted,
         )
     }
@@ -202,22 +272,13 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         val daysSinceLast = if (lastDay == 0L) Long.MAX_VALUE else DateUtils.daysBetween(lastDay, today)
         val activeStreak = if (daysSinceLast in 0L..1L) settings.checkInStreak else 0
 
-        val weekdayLabels = mapOf(
-            Calendar.MONDAY to "Пн",
-            Calendar.TUESDAY to "Вт",
-            Calendar.WEDNESDAY to "Ср",
-            Calendar.THURSDAY to "Чт",
-            Calendar.FRIDAY to "Пт",
-            Calendar.SATURDAY to "Сб",
-            Calendar.SUNDAY to "Вс",
-        )
         val history = settings.checkInHistoryDays
         val cal = Calendar.getInstance()
         val lastSeven = (6 downTo 0).map { offset ->
             val day = DateUtils.addDaysLocal(today, -offset)
             cal.timeInMillis = day
             CheckInDay(
-                shortLabel = weekdayLabels[cal.get(Calendar.DAY_OF_WEEK)] ?: "Д",
+                shortLabel = WEEKDAY_LABELS[cal.get(Calendar.DAY_OF_WEEK)] ?: "Д",
                 checked = history.contains(day) || (offset == 0 && isCheckedToday),
                 isToday = offset == 0,
             )
@@ -353,13 +414,18 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         viewModelScope.launch {
             val cleanTitle = title.trim()
             if (cleanTitle.isEmpty()) return@launch
+            val normalizedDate = DateUtils.startOfLocalDay(dateMillis)
             if (existingId != null && existingId > 0L) {
+                val existing = repository.getEventById(existingId)
                 repository.updateEvent(
-                    DmbEventEntity(
+                    (existing ?: DmbEventEntity(
                         id = existingId,
                         title = cleanTitle,
+                        dateMillis = normalizedDate,
+                    )).copy(
+                        title = cleanTitle,
                         description = description.trim(),
-                        dateMillis = DateUtils.startOfLocalDay(dateMillis),
+                        dateMillis = normalizedDate,
                         category = category,
                     )
                 )
@@ -368,7 +434,7 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
                     DmbEventEntity(
                         title = cleanTitle,
                         description = description.trim(),
-                        dateMillis = DateUtils.startOfLocalDay(dateMillis),
+                        dateMillis = normalizedDate,
                         category = category,
                     )
                 )
@@ -445,5 +511,22 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return DmbViewModel(repository) as T
         }
+    }
+
+    private companion object {
+        val FUN_COUNTER_UNITS = setOf(
+            CounterUnit.BANYAS,
+            CounterUnit.SLEEPS,
+            CounterUnit.MEALS,
+        )
+        val WEEKDAY_LABELS = mapOf(
+            Calendar.MONDAY to "Пн",
+            Calendar.TUESDAY to "Вт",
+            Calendar.WEDNESDAY to "Ср",
+            Calendar.THURSDAY to "Чт",
+            Calendar.FRIDAY to "Пт",
+            Calendar.SATURDAY to "Сб",
+            Calendar.SUNDAY to "Вс",
+        )
     }
 }

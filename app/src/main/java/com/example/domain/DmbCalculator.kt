@@ -381,7 +381,9 @@ object DmbCalculator {
             )
         }
 
-        return (autoItems + customItems).sortedWith(compareBy({ it.dateMillis }, { !it.isCustom }))
+        return (autoItems + customItems).sortedWith(
+            compareBy({ it.dateMillis }, { !it.isCustom }, { it.id })
+        )
     }
 
     fun categoryLabelRu(category: String): String = when (category) {

@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,33 +94,35 @@ fun SquadRaceCard(
     val era = ext.warriorEra
     val selfColor = MaterialTheme.colorScheme.primary
 
-    val runners = buildList {
-        add(
-            RunnerEntry(
-                id = "self",
-                name = selfName.ifBlank { "Вы" },
-                progress = selfProgress.coerceIn(0f, 1f),
-                remainingDays = selfRemainingDays,
-                isCompleted = selfCompleted,
-                isSelf = true,
-                accentColor = selfColor,
-            )
-        )
-        comrades.forEach { c ->
+    val runners = remember(selfName, selfProgress, selfRemainingDays, selfCompleted, comrades, selfColor) {
+        buildList {
             add(
                 RunnerEntry(
-                    id = "c_${c.entity.id}",
-                    name = c.entity.name,
-                    progress = c.progressFraction.coerceIn(0f, 1f),
-                    remainingDays = c.remainingDays,
-                    isCompleted = c.isCompleted,
-                    isSelf = false,
-                    accentColor = Color(c.entity.colorHex),
-                    comradeEntity = c.entity,
+                    id = "self",
+                    name = selfName.ifBlank { "Вы" },
+                    progress = selfProgress.coerceIn(0f, 1f),
+                    remainingDays = selfRemainingDays,
+                    isCompleted = selfCompleted,
+                    isSelf = true,
+                    accentColor = selfColor,
                 )
             )
-        }
-    }.sortedByDescending { it.progress }
+            comrades.forEach { c ->
+                add(
+                    RunnerEntry(
+                        id = "c_${c.entity.id}",
+                        name = c.entity.name,
+                        progress = c.progressFraction.coerceIn(0f, 1f),
+                        remainingDays = c.remainingDays,
+                        isCompleted = c.isCompleted,
+                        isSelf = false,
+                        accentColor = Color(c.entity.colorHex),
+                        comradeEntity = c.entity,
+                    )
+                )
+            }
+        }.sortedByDescending { it.progress }
+    }
 
     val cardShape = if (isPixel) RoundedCornerShape(2.dp) else RoundedCornerShape(20.dp)
     val borderColor = if (isPixel) PixelBezelOuter else ext.cardBorder
@@ -157,6 +160,7 @@ fun SquadRaceCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -172,7 +176,7 @@ fun SquadRaceCard(
                             WarriorEra.FUTURE -> "Отряд будущего"
                             WarriorEra.WWI -> "Строй 1914"
                             WarriorEra.WWII -> "Строй 1945"
-                            WarriorEra.VVN -> "Пост ВВН · Слежение за БПЛА"
+                            WarriorEra.VVN -> "Пост ВВН · БПЛА"
                             WarriorEra.DEFAULT -> "Сослуживцы на пути"
                         }
                         Text(
@@ -186,6 +190,8 @@ fun SquadRaceCard(
                                 MaterialTheme.typography.titleMedium
                             },
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
@@ -290,7 +296,7 @@ fun SquadRaceCard(
                             val infoText = if (r.isCompleted) {
                                 "ДОМА"
                             } else {
-                                "${r.remainingDays} ${DateUtils.pluralRu(r.remainingDays, "дн", "дн", "дн")}"
+                                "${r.remainingDays} дн."
                             }
                             Surface(
                                 shape = if (isPixel) RoundedCornerShape(2.dp) else RoundedCornerShape(12.dp),
@@ -356,16 +362,21 @@ private fun SquadLanesCanvas(
     era: WarriorEra,
 ) {
     val isPixel = era == WarriorEra.PIXEL
-    val transition = rememberInfiniteTransition(label = "squad_run_anim")
-    val animPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 520, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "stride_phase",
-    )
+    val anyActive = remember(runners) { runners.any { !it.isCompleted } }
+    val animPhase = if (anyActive) {
+        val transition = rememberInfiniteTransition(label = "squad_run_anim")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 520, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "stride_phase",
+        ).value
+    } else {
+        0f
+    }
 
     val outline = MaterialTheme.colorScheme.outline
     val surfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -390,6 +401,16 @@ private fun SquadLanesCanvas(
         )
     }
 
+    val measuredLabels = remember(runners, badgeTextStyle, textMeasurer) {
+        runners.map { runner ->
+            val pct = (runner.progress * 100f).toInt().coerceIn(0, 100)
+            val shortName = if (runner.name.length > 10) runner.name.take(9) + "…" else runner.name
+            val labelText = if (runner.isCompleted) "$shortName · ДОМА" else "$shortName · $pct%"
+            textMeasurer.measure(text = labelText, style = badgeTextStyle)
+        }
+    }
+    val guideDash = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+
     val laneHeightDp = if (era != WarriorEra.DEFAULT) 66.dp else 52.dp
     val totalHeight = laneHeightDp * runners.size.coerceAtLeast(1) + 18.dp
 
@@ -404,8 +425,8 @@ private fun SquadLanesCanvas(
         val trackWidth = (size.width - padStart - padEnd).coerceAtLeast(1f)
 
         // Vertical background guide lines at 0%, 50%, 100%
-        val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-        listOf(0f, 0.5f, 1f).forEachIndexed { idx, f ->
+        for (idx in 0..2) {
+            val f = idx * 0.5f
             val gx = padStart + f * trackWidth
             drawLine(
                 color = if (idx == 2) {
@@ -416,7 +437,7 @@ private fun SquadLanesCanvas(
                 start = Offset(gx, 0f),
                 end = Offset(gx, size.height),
                 strokeWidth = if (idx == 2) 2.dp.toPx() else 1.dp.toPx(),
-                pathEffect = if (idx == 2) null else dash,
+                pathEffect = if (idx == 2) null else guideDash,
             )
         }
 
@@ -427,6 +448,13 @@ private fun SquadLanesCanvas(
             topY = 4.dp.toPx(),
             accentColor = finishAccent,
         )
+
+        val pillPadH = 5.dp.toPx()
+        val pillPadV = 2.5.dp.toPx()
+        val pillRadiusPx = if (isPixel) 2.dp.toPx() else 6.dp.toPx()
+        val cornerRadius = androidx.compose.ui.geometry.CornerRadius(pillRadiusPx, pillRadiusPx)
+        val pillBorderStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+        val headClearance = if (era == WarriorEra.VVN) 40.dp.toPx() else if (era != WarriorEra.DEFAULT) 36.dp.toPx() else 28.dp.toPx()
 
         runners.forEachIndexed { index, runner ->
             val laneTop = 10.dp.toPx() + index * laneH
@@ -450,37 +478,25 @@ private fun SquadLanesCanvas(
                 cap = StrokeCap.Round,
             )
 
-            // Floating name pill above warrior sprite (clamped inside canvas bounds)
-            val pct = (runner.progress * 100f).toInt().coerceIn(0, 100)
-            val shortName = if (runner.name.length > 10) runner.name.take(9) + "…" else runner.name
-            val labelText = if (runner.isCompleted) "$shortName · ДОМА" else "$shortName · $pct%"
-            val measured = textMeasurer.measure(text = labelText, style = badgeTextStyle)
-            val pillPadH = 5.dp.toPx()
-            val pillPadV = 2.5.dp.toPx()
+            // Floating name pill above warrior sprite (cached TextLayoutResult)
+            val measured = measuredLabels[index]
             val pillW = measured.size.width + pillPadH * 2f
             val pillH = measured.size.height + pillPadV * 2f
             val pillX = (runnerX - pillW / 2f).coerceIn(2.dp.toPx(), (size.width - pillW - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
-            val headClearance = if (era == WarriorEra.VVN) 40.dp.toPx() else if (era != WarriorEra.DEFAULT) 36.dp.toPx() else 28.dp.toPx()
             val pillY = (groundY - headClearance - pillH).coerceAtLeast(laneTop)
 
             drawRoundRect(
                 color = surfaceBg.copy(alpha = 0.94f),
                 topLeft = Offset(pillX, pillY),
                 size = Size(pillW, pillH),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                    if (isPixel) 2.dp.toPx() else 6.dp.toPx(),
-                    if (isPixel) 2.dp.toPx() else 6.dp.toPx(),
-                ),
+                cornerRadius = cornerRadius,
             )
             drawRoundRect(
                 color = runner.accentColor.copy(alpha = 0.85f),
                 topLeft = Offset(pillX, pillY),
                 size = Size(pillW, pillH),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(
-                    if (isPixel) 2.dp.toPx() else 6.dp.toPx(),
-                    if (isPixel) 2.dp.toPx() else 6.dp.toPx(),
-                ),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+                cornerRadius = cornerRadius,
+                style = pillBorderStroke,
             )
             drawText(
                 textLayoutResult = measured,

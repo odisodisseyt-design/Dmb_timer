@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,20 +78,24 @@ fun PixelHeroSceneCard(
         null
     }
 
-    val transition = rememberInfiniteTransition(label = "pixel_loading_dots")
-    val dotPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "dots_phase",
-    )
-    val dots = when (dotPhase.toInt()) {
-        0 -> "."
-        1 -> ".."
-        else -> "..."
+    val dots = if (snapshot.status != ServiceStatus.COMPLETED) {
+        val transition = rememberInfiniteTransition(label = "pixel_loading_dots")
+        val dotPhase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "dots_phase",
+        )
+        when (dotPhase.toInt()) {
+            0 -> "."
+            1 -> ".."
+            else -> "..."
+        }
+    } else {
+        ""
     }
 
     val percentInt = (snapshot.progressFraction * 100f).toInt().coerceIn(0, 100)
@@ -288,16 +293,21 @@ fun PixelRetroBar(
     fillShadowColor: Color = PixelLimeDark,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
-    val transition = rememberInfiniteTransition(label = "pixel_bar_stripes")
-    val stripeShift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "stripe_shift",
-    )
+    val stripeShift = if (clamped in 0.001f..0.999f) {
+        val transition = rememberInfiniteTransition(label = "pixel_bar_stripes")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "stripe_shift",
+        ).value
+    } else {
+        0f
+    }
+    val stripePath = remember { Path() }
 
     Box(
         modifier = modifier
@@ -338,19 +348,18 @@ fun PixelRetroBar(
                 val offsetX = stripeShift * period
                 var x = -period + offsetX
                 while (x < fillW + period) {
-                    val path = Path().apply {
-                        val sx = x.coerceIn(0f, fillW)
-                        val ex = (x + stripeW * 0.55f).coerceIn(0f, fillW)
-                        val slant = h * 0.45f
-                        val bx = (x - slant).coerceIn(0f, fillW)
-                        val bex = (x + stripeW * 0.55f - slant).coerceIn(0f, fillW)
-                        moveTo(sx, 0f)
-                        lineTo(ex, 0f)
-                        lineTo(bex, h)
-                        lineTo(bx, h)
-                        close()
-                    }
-                    drawPath(path = path, color = Color.White.copy(alpha = 0.16f))
+                    val sx = x.coerceIn(0f, fillW)
+                    val ex = (x + stripeW * 0.55f).coerceIn(0f, fillW)
+                    val slant = h * 0.45f
+                    val bx = (x - slant).coerceIn(0f, fillW)
+                    val bex = (x + stripeW * 0.55f - slant).coerceIn(0f, fillW)
+                    stripePath.reset()
+                    stripePath.moveTo(sx, 0f)
+                    stripePath.lineTo(ex, 0f)
+                    stripePath.lineTo(bex, h)
+                    stripePath.lineTo(bx, h)
+                    stripePath.close()
+                    drawPath(path = stripePath, color = Color.White.copy(alpha = 0.16f))
                     x += period
                 }
 
@@ -379,16 +388,21 @@ fun PixelRunnerTrack(
     modifier: Modifier = Modifier,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
-    val transition = rememberInfiniteTransition(label = "pixel_runner")
-    val animPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 460, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "runner_frame",
-    )
+    val isRunning = clamped < 1f
+    val animPhase = if (isRunning) {
+        val transition = rememberInfiniteTransition(label = "pixel_runner")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 460, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "runner_frame",
+        ).value
+    } else {
+        0f
+    }
     val frameA = animPhase < 0.5f
 
     Column(modifier = modifier.fillMaxWidth()) {

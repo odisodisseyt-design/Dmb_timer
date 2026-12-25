@@ -100,34 +100,52 @@ fun ChronographGauge(
         label = "dmb_progress_arc",
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "dial_ambient")
-    val radarSweepAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "radar_sweep",
-    )
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.65f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "beacon_pulse",
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "beacon_alpha",
-    )
+    val shouldPulse = status != ServiceStatus.COMPLETED
+    val shouldSweep = dialStyle == DialStyle.RADAR
+
+    val radarSweepAngle = if (shouldSweep) {
+        val sweepTransition = rememberInfiniteTransition(label = "dial_radar_sweep")
+        sweepTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "radar_sweep",
+        ).value
+    } else {
+        0f
+    }
+
+    val pulseScale: Float
+    val pulseAlpha: Float
+    if (shouldPulse) {
+        val pulseTransition = rememberInfiniteTransition(label = "dial_pulse")
+        pulseScale = pulseTransition.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 1.65f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "beacon_pulse",
+        ).value
+        pulseAlpha = pulseTransition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "beacon_alpha",
+        ).value
+    } else {
+        pulseScale = 1f
+        pulseAlpha = 0f
+    }
+
+    val diamondPath = remember { Path() }
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -225,6 +243,7 @@ fun ChronographGauge(
                     trackColor = trackColor,
                     pulseScale = pulseScale,
                     pulseAlpha = pulseAlpha,
+                    diamondPath = diamondPath,
                 )
 
                 DialStyle.RADAR -> drawRadarDial(
@@ -336,6 +355,7 @@ private fun DrawScope.drawChronoDial(
     trackColor: Color,
     pulseScale: Float,
     pulseAlpha: Float,
+    diamondPath: Path,
 ) {
     // 60 precision ticks
     for (i in 0 until 60) {
@@ -391,20 +411,20 @@ private fun DrawScope.drawChronoDial(
     )
 
     // Tiny diamond milestone pips at 50% (Equator) & Order date
-    listOf(0.5f, orderFraction).forEach { mark ->
+    val d = 4.dp.toPx()
+    for (idx in 0..1) {
+        val mark = if (idx == 0) 0.5f else orderFraction
         val angleRad = (-90f + mark * 360f) * (PI / 180.0)
         val px = center.x + (cos(angleRad) * innerRingRadius).toFloat()
         val py = center.y + (sin(angleRad) * innerRingRadius).toFloat()
-        val d = 4.dp.toPx()
-        val diamond = Path().apply {
-            moveTo(px, py - d)
-            lineTo(px + d, py)
-            lineTo(px, py + d)
-            lineTo(px - d, py)
-            close()
-        }
+        diamondPath.reset()
+        diamondPath.moveTo(px, py - d)
+        diamondPath.lineTo(px + d, py)
+        diamondPath.lineTo(px, py + d)
+        diamondPath.lineTo(px - d, py)
+        diamondPath.close()
         drawPath(
-            path = diamond,
+            path = diamondPath,
             color = if (progress >= mark) arcAccent else outlineColor,
         )
     }
@@ -489,7 +509,13 @@ private fun DrawScope.drawRadarDial(
     )
 
     // Concentric range rings
-    listOf(0.32f, 0.54f, 0.76f, 0.96f).forEachIndexed { idx, factor ->
+    for (idx in 0..3) {
+        val factor = when (idx) {
+            0 -> 0.32f
+            1 -> 0.54f
+            2 -> 0.76f
+            else -> 0.96f
+        }
         drawCircle(
             color = if (idx == 3) arcAccent.copy(alpha = 0.45f) else outlineColor.copy(alpha = 0.42f),
             radius = outerRadius * factor,

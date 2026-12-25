@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -74,6 +75,7 @@ fun ComradeEditorSheet(
     }
     var showStartPicker by remember { mutableStateOf(false) }
     var showEndPicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -99,10 +101,7 @@ fun ComradeEditorSheet(
                 )
                 if (existingComrade != null) {
                     IconButton(
-                        onClick = {
-                            onDelete(existingComrade.id)
-                            onDismiss()
-                        },
+                        onClick = { showDeleteConfirm = true },
                         modifier = Modifier.testTag("delete_comrade_button"),
                     ) {
                         Icon(
@@ -283,5 +282,30 @@ fun ComradeEditorSheet(
                 TextButton(onClick = { showEndPicker = false }) { Text("Отмена") }
             },
         ) { DatePicker(state = state) }
+    }
+
+    if (showDeleteConfirm && existingComrade != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Удалить сослуживца?") },
+            text = { Text("Боец «${existingComrade.name}» будет удалён со шкалы.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(existingComrade.id)
+                        showDeleteConfirm = false
+                        onDismiss()
+                    },
+                    modifier = Modifier.testTag("confirm_delete_comrade_button"),
+                ) {
+                    Text("Удалить", color = MaterialTheme.colorScheme.tertiary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Отмена")
+                }
+            },
+        )
     }
 }

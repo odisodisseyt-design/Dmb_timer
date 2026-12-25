@@ -437,10 +437,10 @@ fun ProfileScreen(
 
     if (showProfileSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var name by remember(settings) { mutableStateOf(settings.soldierName) }
-        var unit by remember(settings) { mutableStateOf(settings.unit) }
-        var rank by remember(settings) { mutableStateOf(settings.rank) }
-        var branch by remember(settings) { mutableStateOf(settings.branch) }
+        var name by remember(showProfileSheet) { mutableStateOf(settings.soldierName) }
+        var unit by remember(showProfileSheet) { mutableStateOf(settings.unit) }
+        var rank by remember(showProfileSheet) { mutableStateOf(settings.rank) }
+        var branch by remember(showProfileSheet) { mutableStateOf(settings.branch) }
 
         ModalBottomSheet(
             onDismissRequest = { showProfileSheet = false },

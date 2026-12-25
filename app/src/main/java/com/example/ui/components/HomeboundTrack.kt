@@ -39,16 +39,21 @@ fun HomeboundTrack(
     modifier: Modifier = Modifier,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
-    val transition = rememberInfiniteTransition(label = "train_chug")
-    val puffPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "smoke_puff",
-    )
+    val isMoving = clamped < 1f
+    val puffPhase = if (isMoving) {
+        val transition = rememberInfiniteTransition(label = "train_chug")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "smoke_puff",
+        ).value
+    } else {
+        0f
+    }
 
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.secondary
@@ -102,16 +107,18 @@ fun HomeboundTrack(
             )
 
             // Station markers: Equator (50%) and Order
-            val markers = listOf(0.5f to secondary, orderFraction to ext.goldAccent)
-            markers.forEach { (frac, color) ->
-                val mx = trackStart + frac.coerceIn(0.05f, 0.95f) * trackWidth
-                val reached = clamped >= frac
-                drawCircle(
-                    color = if (reached) ext.success else color.copy(alpha = 0.85f),
-                    radius = 4.dp.toPx(),
-                    center = Offset(mx, railY),
-                )
-            }
+            val eqX = trackStart + 0.5f * trackWidth
+            drawCircle(
+                color = if (clamped >= 0.5f) ext.success else secondary.copy(alpha = 0.85f),
+                radius = 4.dp.toPx(),
+                center = Offset(eqX, railY),
+            )
+            val orderX = trackStart + orderFraction.coerceIn(0.05f, 0.95f) * trackWidth
+            drawCircle(
+                color = if (clamped >= orderFraction) ext.success else ext.goldAccent.copy(alpha = 0.85f),
+                radius = 4.dp.toPx(),
+                center = Offset(orderX, railY),
+            )
 
             // Start & Home station nodes
             drawCircle(
@@ -131,20 +138,22 @@ fun HomeboundTrack(
             )
 
             // Animated steam puffs trailing behind the train chimney
-            val bob = sin(puffPhase * 2f * PI.toFloat() * 2f) * 1.1.dp.toPx()
+            val bob = if (isMoving) sin(puffPhase * 2f * PI.toFloat() * 2f) * 1.1.dp.toPx() else 0f
             val locoCenterX = trainX
             val locoBaseY = railY - 3.dp.toPx() + bob
 
-            for (i in 0 until 3) {
-                val p = (puffPhase + i * 0.33f) % 1f
-                val px = locoCenterX + 4.dp.toPx() - p * 26.dp.toPx()
-                val py = locoBaseY - 19.dp.toPx() - p * 12.dp.toPx()
-                val pr = (2.4f + p * 4.5f).dp.toPx()
-                drawCircle(
-                    color = surfaceColor.copy(alpha = ((1f - p) * 0.32f).coerceAtLeast(0f)),
-                    radius = pr,
-                    center = Offset(px, py),
-                )
+            if (isMoving) {
+                for (i in 0 until 3) {
+                    val p = (puffPhase + i * 0.33f) % 1f
+                    val px = locoCenterX + 4.dp.toPx() - p * 26.dp.toPx()
+                    val py = locoBaseY - 19.dp.toPx() - p * 12.dp.toPx()
+                    val pr = (2.4f + p * 4.5f).dp.toPx()
+                    drawCircle(
+                        color = surfaceColor.copy(alpha = ((1f - p) * 0.32f).coerceAtLeast(0f)),
+                        radius = pr,
+                        center = Offset(px, py),
+                    )
+                }
             }
 
             // Locomotive body (minimalist tactical silhouette)

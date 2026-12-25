@@ -89,6 +89,13 @@ import com.example.viewmodel.DmbUiState
 import com.example.viewmodel.MilestoneFilter
 import kotlin.math.abs
 
+private val EVENT_CATEGORIES = listOf(
+    EVENT_CATEGORY_PERSONAL to "Личная",
+    EVENT_CATEGORY_MEETING to "Встреча",
+    EVENT_CATEGORY_LEAVE to "Отпуск",
+    EVENT_CATEGORY_SERVICE to "Служба",
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventsScreen(
@@ -104,8 +111,10 @@ fun EventsScreen(
     modifier: Modifier = Modifier,
 ) {
     val allMilestones = uiState.milestones
-    val passedCount = allMilestones.count { it.isPassed }
-    val upcomingCount = allMilestones.count { !it.isPassed }
+    val (passedCount, upcomingCount) = remember(allMilestones) {
+        val passed = allMilestones.count { it.isPassed }
+        passed to (allMilestones.size - passed)
+    }
     var pendingDeleteEvent by remember { mutableStateOf<DmbEventEntity?>(null) }
 
     val filtered = remember(allMilestones, uiState.milestoneFilter) {
@@ -220,7 +229,7 @@ fun EventsScreen(
         EventEditorSheet(
             sheetState = sheetState,
             existingEvent = editingEvent,
-            defaultDateMillis = uiState.settings.startDateMillis.coerceAtLeast(System.currentTimeMillis()),
+            defaultDateMillis = maxOf(uiState.settings.startDateMillis, uiState.todayDayMillis),
             onSave = { title, desc, dateMillis, category ->
                 onSaveEvent(editingEvent?.id, title, desc, dateMillis, category)
                 onDismissSheet()
@@ -610,19 +619,12 @@ private fun EventEditorSheet(
     var title by remember(existingEvent) { mutableStateOf(existingEvent?.title.orEmpty()) }
     var description by remember(existingEvent) { mutableStateOf(existingEvent?.description.orEmpty()) }
     var selectedDate by remember(existingEvent) {
-        mutableLongStateOf(existingEvent?.dateMillis ?: DateUtils.startOfLocalDay(defaultDateMillis))
+        mutableLongStateOf(DateUtils.startOfLocalDay(existingEvent?.dateMillis ?: defaultDateMillis))
     }
     var category by remember(existingEvent) {
         mutableStateOf(existingEvent?.category ?: EVENT_CATEGORY_PERSONAL)
     }
     var showDatePicker by remember { mutableStateOf(false) }
-
-    val categories = listOf(
-        EVENT_CATEGORY_PERSONAL to "Личная",
-        EVENT_CATEGORY_MEETING to "Встреча",
-        EVENT_CATEGORY_LEAVE to "Отпуск",
-        EVENT_CATEGORY_SERVICE to "Служба",
-    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -669,7 +671,7 @@ private fun EventEditorSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                categories.forEach { (key, label) ->
+                EVENT_CATEGORIES.forEach { (key, label) ->
                     FilterChip(
                         selected = category == key,
                         onClick = { category = key },

@@ -158,4 +158,125 @@ class DmbLogicAuditTest {
         assertFalse(GitHubUpdateManager.isAllowedGitHubUrl("https://github.com.evil.example/app.apk"))
         assertFalse(GitHubUpdateManager.isAllowedGitHubUrl("http://github.com/odisodisseyt-design/Dmb_timer"))
     }
+
+    @Test
+    fun findOrderDateOrNull_excludesStartAndEndBoundaryOrderDates() {
+        // Призыв 27 сентября 2025 -> ДМБ 27 сентября 2026: оба края — даты приказа,
+        // реальный приказ внутри интервала — 27 марта 2026.
+        val sepStart = DateUtils.createLocalDate(2025, Calendar.SEPTEMBER, 27)
+        val sepEnd = DateUtils.createLocalDate(2026, Calendar.SEPTEMBER, 27)
+        assertEquals(
+            DateUtils.createLocalDate(2026, Calendar.MARCH, 27),
+            DateUtils.findOrderDateOrNull(sepStart, sepEnd),
+        )
+
+        // Призыв 27 марта 2026 -> ДМБ 27 марта 2027: реальный приказ внутри — 27 сентября 2026.
+        val marStart = DateUtils.createLocalDate(2026, Calendar.MARCH, 27)
+        val marEnd = DateUtils.createLocalDate(2027, Calendar.MARCH, 27)
+        assertEquals(
+            DateUtils.createLocalDate(2026, Calendar.SEPTEMBER, 27),
+            DateUtils.findOrderDateOrNull(marStart, marEnd),
+        )
+
+        // Короткий интервал ровно между двумя соседними приказами: внутри приказа нет.
+        assertNull(
+            DateUtils.findOrderDateOrNull(
+                DateUtils.createLocalDate(2026, Calendar.MARCH, 27),
+                DateUtils.createLocalDate(2026, Calendar.SEPTEMBER, 27),
+            ),
+        )
+    }
+
+    @Test
+    fun dateUtils_threadLocalFormattersFollowTimeZoneSwitches() {
+        val instant = DateUtils.createLocalDate(2026, Calendar.MARCH, 15) + 23L * 3_600_000L // 23:00 MSK
+
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Moscow"))
+        assertEquals("15.03.2026", DateUtils.formatShortDate(instant))
+        assertEquals("15 марта 2026", DateUtils.formatLongDate(instant))
+        assertTrue(DateUtils.formatDayMonth(instant).startsWith("15 "))
+
+        // 23:00 MSK (UTC+3) = 20:00 UTC = 16:00 EDT (UTC-4) 15 марта
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+        assertEquals("15.03.2026", DateUtils.formatShortDate(instant))
+        assertEquals("15 марта 2026", DateUtils.formatLongDate(instant))
+        assertEquals(
+            DateUtils.createLocalDate(2026, Calendar.MARCH, 15),
+            DateUtils.startOfLocalDay(instant),
+        )
+
+        // 23:00 MSK (UTC+3) = 20:00 UTC = 05:00 JST 16 марта
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+        assertEquals("16.03.2026", DateUtils.formatShortDate(instant))
+        assertEquals("16 марта 2026", DateUtils.formatLongDate(instant))
+        assertTrue(DateUtils.formatDayMonth(instant).startsWith("16 "))
+        assertEquals(
+            DateUtils.createLocalDate(2026, Calendar.MARCH, 16),
+            DateUtils.startOfLocalDay(instant),
+        )
+    }
+
+    @Test
+    fun armyNumberTrivia_fastPathMatchesDayByDayLookupAcrossFullDstYear() {
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+        val start = DateUtils.createLocalDate(2026, Calendar.JANUARY, 1)
+        val end = DateUtils.addDaysLocal(start, 365)
+
+        for (offset in 0..365) {
+            val day = DateUtils.addDaysLocal(start, offset)
+            val (todaySpecial, nextSpecial) = ArmyNumberTrivia.findTodayAndNextSpecial(start, end, day)
+
+            val expectedTodayBadges = ArmyNumberTrivia.badgesForDay(day, start, end, day)
+            assertEquals("Today badges mismatch on offset $offset", expectedTodayBadges, todaySpecial)
+
+            // Brute-force verify the next special day after `day`
+            var expectedNextDate: Long? = null
+            for (d in 1..400) {
+                val candidate = DateUtils.addDaysLocal(day, d)
+                if (candidate > end) break
+                val badges = ArmyNumberTrivia.badgesForDay(candidate, start, end, day)
+                if (badges.isNotEmpty()) {
+                    expectedNextDate = candidate
+                    break
+                }
+            }
+            assertEquals("Mismatch on offset $offset", expectedNextDate, nextSpecial?.dateMillis)
+        }
+    }
+
+    @Test
+    fun buildMilestones_tieBreaksCustomEventsDeterministicallyById() {
+        val start = DateUtils.createLocalDate(2026, Calendar.JANUARY, 1)
+        val end = DateUtils.createLocalDate(2026, Calendar.DECEMBER, 31)
+        val sameDay = DateUtils.createLocalDate(2026, Calendar.MAY, 10)
+        val settings = DmbSettings(startDateMillis = start, endDateMillis = end)
+
+        val eventB = DmbEventEntity(
+            id = 20L,
+            title = "Второе",
+            dateMillis = sameDay,
+            category = "Служба",
+            note = "Заметка Б",
+            createdAtMillis = 200L,
+        )
+        val eventA = DmbEventEntity(
+            id = 10L,
+            title = "Первое",
+            dateMillis = sameDay,
+            category = "Личное",
+            note = "Заметка А",
+            createdAtMillis = 100L,
+        )
+
+        val forward = DmbCalculator.buildMilestones(settings, listOf(eventA, eventB), start)
+            .filter { it.isCustom }
+            .map { it.id }
+        val reversed = DmbCalculator.buildMilestones(settings, listOf(eventB, eventA), start)
+            .filter { it.isCustom }
+            .map { it.id }
+
+        assertEquals(listOf("custom_10", "custom_20"), forward)
+        assertEquals(forward, reversed)
+    }
 }
+

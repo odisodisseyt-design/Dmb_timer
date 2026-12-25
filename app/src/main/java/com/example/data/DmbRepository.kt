@@ -69,6 +69,10 @@ class DmbRepository(
         preferencesStore.recordVvnGameResult(score, interceptedCount)
     }
 
+    suspend fun getEventById(id: Long): DmbEventEntity? {
+        return eventDao.getById(id)
+    }
+
     suspend fun addEvent(event: DmbEventEntity) {
         eventDao.insert(event)
     }

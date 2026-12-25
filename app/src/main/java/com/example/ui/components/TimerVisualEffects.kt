@@ -66,7 +66,9 @@ fun SaluteBurstOverlay(
 
     val t = (elapsedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     val easeOut = 1f - (1f - t) * (1f - t) * (1f - t)
-    val palette = listOf(primaryColor, secondaryColor, tertiaryColor)
+    val palette = remember(primaryColor, secondaryColor, tertiaryColor) {
+        listOf(primaryColor, secondaryColor, tertiaryColor)
+    }
     val rayCount = 12
 
     Canvas(modifier = modifier.fillMaxSize()) {

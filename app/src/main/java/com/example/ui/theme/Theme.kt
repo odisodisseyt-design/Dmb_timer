@@ -9,6 +9,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -454,58 +455,62 @@ fun DmbTimerTheme(
     }
     val isPixel = accentPalette == AccentPalette.PIXEL_RETRO
 
-    val colorScheme = if (isDark) darkSchemeFor(accentPalette) else lightSchemeFor(accentPalette)
-    val extendedColors = if (isDark) {
-        DmbExtendedColors(
-            success = when {
-                isPixel -> PixelLime
-                accentPalette == AccentPalette.NIGHT_VISION -> NvgGreen
-                accentPalette == AccentPalette.FUTURE_CYBER -> FutureCyan
-                else -> SuccessGreen
-            },
-            successContainer = when {
-                isPixel -> PixelLimeContainer
-                accentPalette == AccentPalette.NIGHT_VISION -> NvgGreenContainer
-                accentPalette == AccentPalette.FUTURE_CYBER -> FutureCyanContainer
-                else -> SuccessGreenContainer
-            },
-            goldAccent = when {
-                isPixel -> PixelSunsetAmber
-                accentPalette == AccentPalette.AIRBORNE_SKY -> AirborneGold
-                accentPalette == AccentPalette.GUARD_CRIMSON -> GuardHonorGold
-                accentPalette == AccentPalette.AMBER_CRT -> AmberGlow
-                accentPalette == AccentPalette.WWII_VICTORY -> WwiiGold
-                accentPalette == AccentPalette.KNIGHT_MEDIEVAL -> KnightSteelGold
-                else -> colorScheme.primary
-            },
-            cardBorder = if (isPixel) PixelOutlineDark else colorScheme.outlineVariant,
-            ringTrack = if (isPixel) PixelBezelOuter else colorScheme.surfaceContainerHighest,
-            isPixelTheme = isPixel,
-            warriorEra = accentPalette.era,
-        )
-    } else {
-        DmbExtendedColors(
-            success = when {
-                isPixel -> PixelLimeLight
-                accentPalette == AccentPalette.NIGHT_VISION -> NvgGreenLight
-                else -> SuccessGreenLight
-            },
-            successContainer = when {
-                isPixel -> PixelLimeLightContainer
-                accentPalette == AccentPalette.NIGHT_VISION -> NvgGreenLightContainer
-                else -> SuccessGreenLightContainer
-            },
-            goldAccent = when {
-                isPixel -> PixelSunsetLight
-                accentPalette == AccentPalette.AIRBORNE_SKY -> Color(0xFF8E6D18)
-                accentPalette == AccentPalette.GUARD_CRIMSON -> Color(0xFF8C6B19)
-                else -> BurnishedBrass
-            },
-            cardBorder = if (isPixel) PixelOutlineLight else colorScheme.outlineVariant,
-            ringTrack = colorScheme.surfaceContainerHighest,
-            isPixelTheme = isPixel,
-            warriorEra = accentPalette.era,
-        )
+    val colorScheme = remember(isDark, accentPalette) {
+        if (isDark) darkSchemeFor(accentPalette) else lightSchemeFor(accentPalette)
+    }
+    val extendedColors = remember(isDark, accentPalette, colorScheme) {
+        if (isDark) {
+            DmbExtendedColors(
+                success = when {
+                    isPixel -> PixelLime
+                    accentPalette == AccentPalette.NIGHT_VISION -> NvgGreen
+                    accentPalette == AccentPalette.FUTURE_CYBER -> FutureCyan
+                    else -> SuccessGreen
+                },
+                successContainer = when {
+                    isPixel -> PixelLimeContainer
+                    accentPalette == AccentPalette.NIGHT_VISION -> NvgGreenContainer
+                    accentPalette == AccentPalette.FUTURE_CYBER -> FutureCyanContainer
+                    else -> SuccessGreenContainer
+                },
+                goldAccent = when {
+                    isPixel -> PixelSunsetAmber
+                    accentPalette == AccentPalette.AIRBORNE_SKY -> AirborneGold
+                    accentPalette == AccentPalette.GUARD_CRIMSON -> GuardHonorGold
+                    accentPalette == AccentPalette.AMBER_CRT -> AmberGlow
+                    accentPalette == AccentPalette.WWII_VICTORY -> WwiiGold
+                    accentPalette == AccentPalette.KNIGHT_MEDIEVAL -> KnightSteelGold
+                    else -> colorScheme.primary
+                },
+                cardBorder = if (isPixel) PixelOutlineDark else colorScheme.outlineVariant,
+                ringTrack = if (isPixel) PixelBezelOuter else colorScheme.surfaceContainerHighest,
+                isPixelTheme = isPixel,
+                warriorEra = accentPalette.era,
+            )
+        } else {
+            DmbExtendedColors(
+                success = when {
+                    isPixel -> PixelLimeLight
+                    accentPalette == AccentPalette.NIGHT_VISION -> NvgGreenLight
+                    else -> SuccessGreenLight
+                },
+                successContainer = when {
+                    isPixel -> PixelLimeLightContainer
+                    accentPalette == AccentPalette.NIGHT_VISION -> NvgGreenLightContainer
+                    else -> SuccessGreenLightContainer
+                },
+                goldAccent = when {
+                    isPixel -> PixelSunsetLight
+                    accentPalette == AccentPalette.AIRBORNE_SKY -> Color(0xFF8E6D18)
+                    accentPalette == AccentPalette.GUARD_CRIMSON -> Color(0xFF8C6B19)
+                    else -> BurnishedBrass
+                },
+                cardBorder = if (isPixel) PixelOutlineLight else colorScheme.outlineVariant,
+                ringTrack = colorScheme.surfaceContainerHighest,
+                isPixelTheme = isPixel,
+                warriorEra = accentPalette.era,
+            )
+        }
     }
 
     CompositionLocalProvider(LocalDmbExtendedColors provides extendedColors) {

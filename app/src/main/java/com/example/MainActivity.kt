@@ -72,6 +72,8 @@ import com.example.ui.screens.VvnDroneGameScreen
 import com.example.ui.theme.DmbTimerTheme
 import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.DmbViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class DmbTab(
     val label: String,
@@ -92,7 +94,6 @@ class MainActivity : ComponentActivity() {
 
         val preferencesStore = DmbPreferencesStore(applicationContext)
         val database = DmbDatabase.getInstance(applicationContext)
-        GitHubUpdateManager.loadCachedContent(applicationContext)
         val repository = DmbRepository(
             preferencesStore = preferencesStore,
             eventDao = database.eventDao(),
@@ -102,9 +103,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val viewModel: DmbViewModel = viewModel(factory = DmbViewModel.Factory(repository))
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val themeConfig by viewModel.themeConfig.collectAsStateWithLifecycle()
+            val (themeMode, accentPalette) = themeConfig
             val systemDark = isSystemInDarkTheme()
-            val isDark = when (uiState.settings.themeMode) {
+            val isDark = when (themeMode) {
                 ThemeMode.DARK -> true
                 ThemeMode.LIGHT -> false
                 ThemeMode.SYSTEM -> systemDark
@@ -117,8 +119,8 @@ class MainActivity : ComponentActivity() {
             }
 
             DmbTimerTheme(
-                themeMode = uiState.settings.themeMode,
-                accentPalette = uiState.settings.accentPalette,
+                themeMode = themeMode,
+                accentPalette = accentPalette,
             ) {
                 DmbAppRoot(viewModel = viewModel)
             }
@@ -139,19 +141,23 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     var activeMiniGame by remember { mutableStateOf<MiniGameKind?>(null) }
 
     LaunchedEffect(Unit) {
-        GitHubUpdateManager.syncLightweightContent(context)
-        availableUpdate = GitHubUpdateManager.checkForAppUpdate(context)
+        val appContext = context.applicationContext
+        withContext(Dispatchers.IO) {
+            GitHubUpdateManager.loadCachedContent(appContext)
+        }
+        GitHubUpdateManager.syncLightweightContent(appContext)
+        availableUpdate = GitHubUpdateManager.checkForAppUpdate(appContext)
     }
 
     availableUpdate?.let { info ->
         UpdateAvailableDialog(
             updateInfo = info,
             onUpdateNow = {
-                GitHubUpdateManager.openUpdateUrl(context, info.downloadUrl)
+                GitHubUpdateManager.openUpdateUrl(context.applicationContext, info.downloadUrl)
                 availableUpdate = null
             },
             onLater = {
-                GitHubUpdateManager.dismissVersion(context, info.versionName)
+                GitHubUpdateManager.dismissVersion(context.applicationContext, info.versionName)
                 availableUpdate = null
             },
         )
@@ -162,11 +168,13 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     }
 
     val shareText: (String) -> Unit = { text ->
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
+        runCatching {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            context.startActivity(Intent.createChooser(sendIntent, "Поделиться прогрессом ДМБ"))
         }
-        context.startActivity(Intent.createChooser(sendIntent, "Поделиться прогрессом ДМБ"))
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

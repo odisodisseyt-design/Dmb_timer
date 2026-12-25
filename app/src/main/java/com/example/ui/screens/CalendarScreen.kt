@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,9 +106,9 @@ fun CalendarScreen(
         Calendar.getInstance().apply { timeInMillis = todayMillis }
     }
 
-    var displayedYear by remember { mutableIntStateOf(todayCal.get(Calendar.YEAR)) }
-    var displayedMonth by remember { mutableIntStateOf(todayCal.get(Calendar.MONTH)) }
-    var selectedDayMillis by remember { mutableLongStateOf(todayMillis) }
+    var displayedYear by rememberSaveable { mutableIntStateOf(todayCal.get(Calendar.YEAR)) }
+    var displayedMonth by rememberSaveable { mutableIntStateOf(todayCal.get(Calendar.MONTH)) }
+    var selectedDayMillis by rememberSaveable { mutableLongStateOf(todayMillis) }
 
     val startMillis = remember(uiState.settings.startDateMillis) {
         DateUtils.startOfLocalDay(uiState.settings.startDateMillis)
@@ -124,11 +125,18 @@ fun CalendarScreen(
         buildMonthCells(displayedYear, displayedMonth)
     }
 
-    val monthTrivia = remember(cells, startMillis, endMillis, todayMillis) {
-        cells.filter { it.isInCurrentMonth }
-            .flatMap { cell ->
-                ArmyNumberTrivia.badgesForDay(cell.dayMillis, startMillis, endMillis, todayMillis)
+    val triviaByDay = remember(cells, startMillis, endMillis, todayMillis) {
+        buildMap<Long, List<ArmyNumberBadge>> {
+            cells.forEach { cell ->
+                val badges = ArmyNumberTrivia.badgesForDay(cell.dayMillis, startMillis, endMillis, todayMillis)
+                if (badges.isNotEmpty()) put(cell.dayMillis, badges)
             }
+        }
+    }
+
+    val monthTrivia = remember(cells, triviaByDay) {
+        cells.filter { it.isInCurrentMonth }
+            .flatMap { cell -> triviaByDay[cell.dayMillis].orEmpty() }
     }
 
     val selectDay: (Long) -> Unit = { millis ->
@@ -222,6 +230,7 @@ fun CalendarScreen(
                                 startMillis = startMillis,
                                 endMillis = endMillis,
                                 milestonesByDay = milestonesByDay,
+                                triviaDays = triviaByDay.keys,
                                 dailyNotes = uiState.dailyNotes,
                                 isPixel = isPixel,
                                 onPrevMonth = { shiftMonth(-1) },
@@ -263,6 +272,7 @@ fun CalendarScreen(
                         startMillis = startMillis,
                         endMillis = endMillis,
                         milestonesByDay = milestonesByDay,
+                        triviaDays = triviaByDay.keys,
                         dailyNotes = uiState.dailyNotes,
                         isPixel = isPixel,
                         onPrevMonth = { shiftMonth(-1) },
@@ -305,6 +315,7 @@ private fun CalendarGridCard(
     startMillis: Long,
     endMillis: Long,
     milestonesByDay: Map<Long, List<MilestoneItem>>,
+    triviaDays: Set<Long>,
     dailyNotes: Map<Long, String>,
     isPixel: Boolean,
     onPrevMonth: () -> Unit,
@@ -389,7 +400,7 @@ private fun CalendarGridCard(
             }
 
             // Calendar day rows
-            val weeks = cells.chunked(7)
+            val weeks = remember(cells) { cells.chunked(7) }
             weeks.forEach { week ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -403,9 +414,7 @@ private fun CalendarGridCard(
                         val isPassed = cell.dayMillis in startMillis..todayMillis && cell.dayMillis <= endMillis
                         val hasMilestone = !milestonesByDay[cell.dayMillis].isNullOrEmpty()
                         val hasNote = !dailyNotes[cell.dayMillis].isNullOrBlank()
-                        val hasTrivia = remember(cell.dayMillis, startMillis, endMillis, todayMillis) {
-                            ArmyNumberTrivia.badgesForDay(cell.dayMillis, startMillis, endMillis, todayMillis).isNotEmpty()
-                        }
+                        val hasTrivia = cell.dayMillis in triviaDays
 
                         val cellShape = if (isPixel) RoundedCornerShape(2.dp) else RoundedCornerShape(10.dp)
                         val bgColor = when {
@@ -812,7 +821,7 @@ private fun SelectedDayDetailCard(
                         onSaveNote(noteDraft)
                         justSaved = true
                     },
-                    enabled = isDirty || (noteDraft.isNotBlank() && savedNote.isBlank()),
+                    enabled = isDirty,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -868,7 +877,10 @@ private fun MonthTriviaCard(
                 )
             }
 
-            monthTrivia.distinctBy { "${it.dateMillis}_${it.number}_${it.isPassedMetric}" }.forEach { badge ->
+            val uniqueBadges = remember(monthTrivia) {
+                monthTrivia.distinctBy { "${it.dateMillis}_${it.number}_${it.isPassedMetric}" }
+            }
+            uniqueBadges.forEach { badge ->
                 val isSelected = badge.dateMillis == selectedDayMillis
                 val metric = if (badge.isPassedMetric) "отслужено" else "осталось"
                 Row(
@@ -934,7 +946,7 @@ private fun buildMonthCells(year: Int, monthZeroBased: Int): List<CalendarDayCel
         repeat(totalCells) {
             add(
                 CalendarDayCell(
-                    dayMillis = DateUtils.startOfLocalDay(cursor.timeInMillis),
+                    dayMillis = cursor.timeInMillis,
                     dayOfMonth = cursor.get(Calendar.DAY_OF_MONTH),
                     isInCurrentMonth = cursor.get(Calendar.MONTH) == monthZeroBased && cursor.get(Calendar.YEAR) == year,
                 )
