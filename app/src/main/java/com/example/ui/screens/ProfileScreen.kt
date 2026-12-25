@@ -307,7 +307,7 @@ fun ProfileScreen(
                     }
 
                     Text(
-                        text = "Цветовая тема (${AccentPalette.entries.size})",
+                        text = "Цветовая тема (${AccentPalette.readyEntries.size})",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -20,10 +20,89 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+data class SpriteSheetSpec(
+    val frameCount: Int,
+    val frameWidth: Int,
+    val frameHeight: Int,
+    val anchorXFraction: Float,
+    val cycleMs: Int,
+)
+
 const val SOLDIER_SPRINT_FRAME_COUNT = 8
 const val SOLDIER_SPRINT_FRAME_WIDTH = 52
 const val SOLDIER_SPRINT_FRAME_HEIGHT = 46
 const val SOLDIER_SPRINT_CYCLE_MS = 1600 // Matches original GIF: 8 frames * 200ms
+
+val SOLDIER_SPRINT_SPEC = SpriteSheetSpec(
+    frameCount = SOLDIER_SPRINT_FRAME_COUNT,
+    frameWidth = SOLDIER_SPRINT_FRAME_WIDTH,
+    frameHeight = SOLDIER_SPRINT_FRAME_HEIGHT,
+    anchorXFraction = 24f / SOLDIER_SPRINT_FRAME_WIDTH,
+    cycleMs = SOLDIER_SPRINT_CYCLE_MS,
+)
+
+val KNIGHT_RUN_SPEC = SpriteSheetSpec(
+    frameCount = 8,
+    frameWidth = 43,
+    frameHeight = 57,
+    anchorXFraction = 20f / 43f, // Original 84x84 canvas center x=42; crop starts at x=22
+    cycleMs = 960, // 8 frames * 120ms for crisp running armor stride
+)
+
+val FUTURE_SOLDIER_SPEC = SpriteSheetSpec(
+    frameCount = 8,
+    frameWidth = 50,
+    frameHeight = 60,
+    anchorXFraction = 26f / 50f, // Original 88x88 canvas center x=44; crop starts at x=18
+    cycleMs = 1600, // Matches original GIF: 8 frames * 200ms
+)
+
+val WWI_SOLDIER_SPEC = SpriteSheetSpec(
+    frameCount = 8,
+    frameWidth = 36,
+    frameHeight = 45,
+    anchorXFraction = 19f / 36f, // Original 68x68 canvas center x=34; crop starts at x=15
+    cycleMs = 1600, // Matches original GIF: 8 frames * 200ms
+)
+
+val WWII_SOLDIER_SPEC = SpriteSheetSpec(
+    frameCount = 8,
+    frameWidth = 44,
+    frameHeight = 44,
+    anchorXFraction = 16f / 44f, // Original 68x68 canvas center x=34; crop starts at x=18
+    cycleMs = 1600, // Matches original GIF: 8 frames * 200ms
+)
+
+fun DrawScope.drawSpriteSheetFrame(
+    sheet: ImageBitmap,
+    spec: SpriteSheetSpec,
+    x: Float,
+    groundY: Float,
+    localPhase: Float,
+    targetHeightDp: Dp = 44.dp,
+    alpha: Float = 1f,
+) {
+    val wrappedPhase = ((localPhase % 1f) + 1f) % 1f
+    val frameIndex = (wrappedPhase * spec.frameCount)
+        .toInt()
+        .coerceIn(0, spec.frameCount - 1)
+    val dstH = targetHeightDp.toPx().roundToInt().coerceAtLeast(1)
+    val dstW = (dstH * spec.frameWidth / spec.frameHeight.toFloat())
+        .roundToInt()
+        .coerceAtLeast(1)
+    val dstLeft = (x - dstW * spec.anchorXFraction).roundToInt()
+    val dstTop = (groundY - dstH).roundToInt()
+
+    drawImage(
+        image = sheet,
+        srcOffset = IntOffset(frameIndex * spec.frameWidth, 0),
+        srcSize = IntSize(spec.frameWidth, spec.frameHeight),
+        dstOffset = IntOffset(dstLeft, dstTop),
+        dstSize = IntSize(dstW, dstH),
+        alpha = alpha,
+        filterQuality = FilterQuality.None,
+    )
+}
 
 fun DrawScope.drawSprintingSoldierFrame(
     sheet: ImageBitmap,
@@ -32,29 +111,15 @@ fun DrawScope.drawSprintingSoldierFrame(
     localPhase: Float,
     targetHeightDp: Dp = 44.dp,
     alpha: Float = 1f,
-) {
-    val wrappedPhase = ((localPhase % 1f) + 1f) % 1f
-    val frameIndex = (wrappedPhase * SOLDIER_SPRINT_FRAME_COUNT)
-        .toInt()
-        .coerceIn(0, SOLDIER_SPRINT_FRAME_COUNT - 1)
-    val dstH = targetHeightDp.toPx().roundToInt().coerceAtLeast(1)
-    val dstW = (dstH * SOLDIER_SPRINT_FRAME_WIDTH / SOLDIER_SPRINT_FRAME_HEIGHT.toFloat())
-        .roundToInt()
-        .coerceAtLeast(1)
-    // Align body center to the original 76x76 GIF center (x=38; crop starts at x=14)
-    val dstLeft = (x - dstW * (24f / SOLDIER_SPRINT_FRAME_WIDTH)).roundToInt()
-    val dstTop = (groundY - dstH).roundToInt()
-
-    drawImage(
-        image = sheet,
-        srcOffset = IntOffset(frameIndex * SOLDIER_SPRINT_FRAME_WIDTH, 0),
-        srcSize = IntSize(SOLDIER_SPRINT_FRAME_WIDTH, SOLDIER_SPRINT_FRAME_HEIGHT),
-        dstOffset = IntOffset(dstLeft, dstTop),
-        dstSize = IntSize(dstW, dstH),
-        alpha = alpha,
-        filterQuality = FilterQuality.None,
-    )
-}
+) = drawSpriteSheetFrame(
+    sheet = sheet,
+    spec = SOLDIER_SPRINT_SPEC,
+    x = x,
+    groundY = groundY,
+    localPhase = localPhase,
+    targetHeightDp = targetHeightDp,
+    alpha = alpha,
+)
 
 fun DrawScope.drawWarriorSprite(
     era: WarriorEra,

@@ -66,6 +66,8 @@ import com.example.ui.components.ASSET_DIR_POST_VVN
 import com.example.ui.components.MiniGameKind
 import com.example.ui.components.MiniGamePickerSheet
 import com.example.ui.components.PillowfortWebGameHost
+import com.example.ui.components.PixelAssetSlot
+import com.example.ui.components.PixelThemeIcon
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.components.hasBundledPillowfortGame
 import com.example.ui.screens.CalendarScreen
@@ -85,12 +87,13 @@ private enum class DmbTab(
     val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
+    val pixelSlot: PixelAssetSlot,
     val testTag: String,
 ) {
-    TIMER("Таймер", Icons.Rounded.Schedule, Icons.Outlined.Schedule, "nav_timer"),
-    CALENDAR("Календарь", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_calendar"),
-    EVENTS("События", Icons.AutoMirrored.Rounded.EventNote, Icons.AutoMirrored.Outlined.EventNote, "nav_events"),
-    PROFILE("Профиль", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile"),
+    TIMER("Таймер", Icons.Rounded.Schedule, Icons.Outlined.Schedule, PixelAssetSlot.NAV_TIMER, "nav_timer"),
+    CALENDAR("Календарь", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, PixelAssetSlot.NAV_CALENDAR, "nav_calendar"),
+    EVENTS("События", Icons.AutoMirrored.Rounded.EventNote, Icons.AutoMirrored.Outlined.EventNote, PixelAssetSlot.NAV_EVENTS, "nav_events"),
+    PROFILE("Профиль", Icons.Rounded.Person, Icons.Outlined.Person, PixelAssetSlot.NAV_PROFILE, "nav_profile"),
 }
 
 class MainActivity : ComponentActivity() {
@@ -223,9 +226,12 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                                 selected = selected,
                                 onClick = { currentTab = tab },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    PixelThemeIcon(
+                                        slot = tab.pixelSlot,
+                                        fallback = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                         contentDescription = tab.label,
+                                        size = 26.dp,
+                                        active = selected,
                                     )
                                 },
                                 label = { Text(tab.label) },
@@ -249,7 +255,13 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                             editingEvent = null
                             showEventSheet = true
                         },
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        icon = {
+                            PixelThemeIcon(
+                                slot = PixelAssetSlot.ACT_ADD,
+                                fallback = Icons.Rounded.Add,
+                                contentDescription = null,
+                            )
+                        },
                         text = { Text("Событие") },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -273,9 +285,12 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                                 selected = selected,
                                 onClick = { currentTab = tab },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    PixelThemeIcon(
+                                        slot = tab.pixelSlot,
+                                        fallback = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                         contentDescription = tab.label,
+                                        size = 26.dp,
+                                        active = selected,
                                     )
                                 },
                                 label = { Text(tab.label) },

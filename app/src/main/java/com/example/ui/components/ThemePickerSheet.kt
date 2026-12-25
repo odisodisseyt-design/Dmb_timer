@@ -46,7 +46,7 @@ fun ThemePaletteGrid(
     onSelectPalette: (AccentPalette) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rows = AccentPalette.entries.chunked(2)
+    val rows = AccentPalette.readyEntries.chunked(2)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),

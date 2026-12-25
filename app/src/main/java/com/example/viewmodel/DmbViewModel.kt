@@ -133,7 +133,7 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = ThemeMode.DARK to AccentPalette.OLIVE_BRASS,
+            initialValue = ThemeMode.DARK to AccentPalette.defaultPalette,
         )
 
     private val dayCacheLock = Any()

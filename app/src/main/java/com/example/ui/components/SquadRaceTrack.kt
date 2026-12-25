@@ -362,14 +362,24 @@ private fun SquadLanesCanvas(
     era: WarriorEra,
 ) {
     val isPixel = era == WarriorEra.PIXEL
-    val usesSoldierGif = era == WarriorEra.DEFAULT || era == WarriorEra.PIXEL
-    val soldierSheet = if (usesSoldierGif) {
-        ImageBitmap.imageResource(id = R.drawable.soldier_sprinting_sheet)
-    } else {
-        null
+    val spriteSpec = when (era) {
+        WarriorEra.DEFAULT, WarriorEra.PIXEL -> SOLDIER_SPRINT_SPEC
+        WarriorEra.KNIGHT -> KNIGHT_RUN_SPEC
+        WarriorEra.FUTURE -> FUTURE_SOLDIER_SPEC
+        WarriorEra.WWI -> WWI_SOLDIER_SPEC
+        WarriorEra.WWII -> WWII_SOLDIER_SPEC
+        else -> null
+    }
+    val spriteSheet = when (era) {
+        WarriorEra.DEFAULT, WarriorEra.PIXEL -> ImageBitmap.imageResource(id = R.drawable.soldier_sprinting_sheet)
+        WarriorEra.KNIGHT -> ImageBitmap.imageResource(id = R.drawable.knight_running_sheet)
+        WarriorEra.FUTURE -> ImageBitmap.imageResource(id = R.drawable.future_soldier_sheet)
+        WarriorEra.WWI -> ImageBitmap.imageResource(id = R.drawable.wwi_soldier_sheet)
+        WarriorEra.WWII -> ImageBitmap.imageResource(id = R.drawable.wwii_soldier_sheet)
+        else -> null
     }
     val anyActive = remember(runners) { runners.any { !it.isCompleted } }
-    val cycleMs = if (usesSoldierGif) SOLDIER_SPRINT_CYCLE_MS else 520
+    val cycleMs = spriteSpec?.cycleMs ?: 520
     val animPhase = if (anyActive) {
         val transition = rememberInfiniteTransition(label = "squad_run_anim")
         transition.animateFloat(
@@ -418,7 +428,11 @@ private fun SquadLanesCanvas(
     }
     val guideDash = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
 
-    val laneHeightDp = if (usesSoldierGif) 74.dp else 66.dp
+    val laneHeightDp = when {
+        era == WarriorEra.KNIGHT || era == WarriorEra.FUTURE -> 80.dp
+        spriteSpec != null -> 74.dp
+        else -> 66.dp
+    }
     val totalHeight = laneHeightDp * runners.size.coerceAtLeast(1) + 18.dp
 
     Canvas(
@@ -427,7 +441,7 @@ private fun SquadLanesCanvas(
             .height(totalHeight),
     ) {
         val laneH = laneHeightDp.toPx()
-        val padStart = if (usesSoldierGif) 24.dp.toPx() else 16.dp.toPx()
+        val padStart = if (spriteSpec != null) 24.dp.toPx() else 16.dp.toPx()
         val padEnd = 28.dp.toPx()
         val trackWidth = (size.width - padStart - padEnd).coerceAtLeast(1f)
 
@@ -462,7 +476,8 @@ private fun SquadLanesCanvas(
         val cornerRadius = androidx.compose.ui.geometry.CornerRadius(pillRadiusPx, pillRadiusPx)
         val pillBorderStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
         val headClearance = when {
-            usesSoldierGif -> 44.dp.toPx()
+            era == WarriorEra.KNIGHT || era == WarriorEra.FUTURE -> 50.dp.toPx()
+            spriteSpec != null -> 44.dp.toPx()
             era == WarriorEra.VVN -> 40.dp.toPx()
             else -> 36.dp.toPx()
         }
@@ -514,11 +529,12 @@ private fun SquadLanesCanvas(
                 topLeft = Offset(pillX + pillPadH, pillY + pillPadV),
             )
 
-            if (soldierSheet != null) {
+            if (spriteSheet != null && spriteSpec != null) {
+                val shadowW = if (era == WarriorEra.KNIGHT) 22.dp.toPx() else 26.dp.toPx()
                 drawOval(
                     color = Color.Black.copy(alpha = 0.28f),
-                    topLeft = Offset(runnerX - 13.dp.toPx(), groundY - 2.dp.toPx()),
-                    size = Size(26.dp.toPx(), 4.dp.toPx()),
+                    topLeft = Offset(runnerX - shadowW / 2f, groundY - 2.dp.toPx()),
+                    size = Size(shadowW, 4.dp.toPx()),
                 )
                 if (!runner.isCompleted) {
                     val dustPhase = (localPhase * 4f) % 1f
@@ -529,12 +545,19 @@ private fun SquadLanesCanvas(
                         center = Offset(runnerX - 16.dp.toPx() - dustShift, groundY - 2.5.dp.toPx()),
                     )
                 }
-                drawSprintingSoldierFrame(
-                    sheet = soldierSheet,
+                drawSpriteSheetFrame(
+                    sheet = spriteSheet,
+                    spec = spriteSpec,
                     x = runnerX,
                     groundY = groundY + 1.dp.toPx(),
                     localPhase = localPhase,
-                    targetHeightDp = 42.dp,
+                    targetHeightDp = when (era) {
+                        WarriorEra.FUTURE -> 48.dp
+                        WarriorEra.KNIGHT -> 46.dp
+                        WarriorEra.WWI -> 44.dp
+                        WarriorEra.WWII -> 44.dp
+                        else -> 42.dp
+                    },
                 )
             } else {
                 drawWarriorSprite(

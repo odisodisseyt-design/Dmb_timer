@@ -53,7 +53,7 @@ data class DmbSettings(
     val rank: MilitaryRank = MilitaryRank.PRIVATE,
     val branch: ServiceBranch = ServiceBranch.GROUND,
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val accentPalette: AccentPalette = AccentPalette.OLIVE_BRASS,
+    val accentPalette: AccentPalette = AccentPalette.defaultPalette,
     val showSeconds: Boolean = true,
     val showFunCounters: Boolean = true,
     val oathDayOffset: Int = 30,
@@ -113,8 +113,8 @@ class DmbPreferencesStore(private val context: Context) {
                 ?.let { raw -> ThemeMode.entries.find { it.name == raw } }
                 ?: ThemeMode.DARK,
             accentPalette = prefs[Keys.ACCENT_PALETTE]
-                ?.let { raw -> AccentPalette.entries.find { it.name == raw } }
-                ?: AccentPalette.OLIVE_BRASS,
+                ?.let { raw -> AccentPalette.readyEntries.find { it.name == raw } }
+                ?: AccentPalette.defaultPalette,
             showSeconds = prefs[Keys.SHOW_SECONDS] ?: true,
             showFunCounters = prefs[Keys.SHOW_FUN_COUNTERS] ?: true,
             dialStyle = prefs[Keys.DIAL_STYLE]

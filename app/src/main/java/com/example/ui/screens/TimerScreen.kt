@@ -148,7 +148,7 @@ fun TimerScreen(
 
     val togglePixelTheme: () -> Unit = {
         val next = if (settings.accentPalette == AccentPalette.PIXEL_RETRO) {
-            AccentPalette.OLIVE_BRASS
+            AccentPalette.KNIGHT_MEDIEVAL
         } else {
             AccentPalette.PIXEL_RETRO
         }

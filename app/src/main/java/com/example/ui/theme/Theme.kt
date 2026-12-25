@@ -36,14 +36,15 @@ enum class AccentPalette(
     val swatchHex: Long,
     val secondarySwatchHex: Long,
     val era: WarriorEra = WarriorEra.DEFAULT,
+    val isReady: Boolean = false,
 ) {
+    PIXEL_RETRO("Пиксель 16-бит", "Закат и ретро-шкала", 0xFF7FD832, 0xFFF4A246, WarriorEra.PIXEL, isReady = true),
+    KNIGHT_MEDIEVAL("Рыцари", "Латы, меч и замок", 0xFFE8C468, 0xFFD94A4A, WarriorEra.KNIGHT, isReady = true),
+    FUTURE_CYBER("Солдат будущего", "Кибер-броня и неон", 0xFF2CF5E7, 0xFFFF5CA8, WarriorEra.FUTURE, isReady = true),
+    WWI_TRENCH("Первая мировая", "Шинель, каска, сепия", 0xFFD4A76A, 0xFFA39878, WarriorEra.WWI, isReady = true),
+    WWII_VICTORY("Вторая мировая", "Пилотка, звезда, хаки", 0xFFE34234, 0xFFE6C05C, WarriorEra.WWII, isReady = true),
     OLIVE_BRASS("Олива и латунь", "Классический полевой", 0xFFE2B455, 0xFF93AD8D, WarriorEra.DEFAULT),
-    PIXEL_RETRO("Пиксель 16-бит", "Закат и ретро-шкала", 0xFF7FD832, 0xFFF4A246, WarriorEra.PIXEL),
     VVN_POST("Пост ВВН", "Крыша казармы · БПЛА", 0xFF7EC8E3, 0xFFE8B054, WarriorEra.VVN),
-    KNIGHT_MEDIEVAL("Рыцари", "Латы, меч и замок", 0xFFE8C468, 0xFFD94A4A, WarriorEra.KNIGHT),
-    FUTURE_CYBER("Солдат будущего", "Кибер-броня и неон", 0xFF2CF5E7, 0xFFFF5CA8, WarriorEra.FUTURE),
-    WWI_TRENCH("Первая мировая", "Шинель, каска, сепия", 0xFFD4A76A, 0xFFA39878, WarriorEra.WWI),
-    WWII_VICTORY("Вторая мировая", "Пилотка, звезда, хаки", 0xFFE34234, 0xFFE6C05C, WarriorEra.WWII),
     AIRBORNE_SKY("ВДВ · Небо", "Лазурь и золото", 0xFF4FC3F7, 0xFFE8C158, WarriorEra.DEFAULT),
     NIGHT_VISION("Ночной ПНВ", "Зелёный фосфор", 0xFF4CFF70, 0xFF2B9C43, WarriorEra.DEFAULT),
     AMBER_CRT("Янтарный бункер", "Тёплый неон и лампа", 0xFFFFA726, 0xFFC98B42, WarriorEra.DEFAULT),
@@ -51,6 +52,12 @@ enum class AccentPalette(
     NAVY_STEEL("Флот и сталь", "Морской глубокий", 0xFF6CA6E8, 0xFF8FA7C4, WarriorEra.DEFAULT),
     DESERT_SAND("Пустыня", "Песок и охра", 0xFFE6A960, 0xFFC2AE91, WarriorEra.DEFAULT),
     ARCTIC_TEAL("Арктика", "Северный лёд", 0xFF69C6B8, 0xFF93B3B0, WarriorEra.DEFAULT),
+    ;
+
+    companion object {
+        val readyEntries: List<AccentPalette> = entries.filter { it.isReady }
+        val defaultPalette: AccentPalette = PIXEL_RETRO
+    }
 }
 
 data class DmbExtendedColors(
@@ -445,7 +452,7 @@ val DmbPixelShapes = Shapes(
 @Composable
 fun DmbTimerTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
-    accentPalette: AccentPalette = AccentPalette.OLIVE_BRASS,
+    accentPalette: AccentPalette = AccentPalette.defaultPalette,
     content: @Composable () -> Unit,
 ) {
     val isDark = when (themeMode) {
