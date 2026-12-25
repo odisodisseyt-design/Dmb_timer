@@ -5,8 +5,12 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -112,13 +116,18 @@ private fun interceptLocalGameAsset(
         return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), null)
     }
 
-    val expectedPrefix = "/assets/$safeAssetDir/"
     val rawPath = url.path.orEmpty()
+    if (rawPath == "/favicon.ico") {
+        return WebResourceResponse("image/x-icon", null, 204, "No Content", emptyMap(), null)
+    }
+
+    val expectedPrefix = "/assets/$safeAssetDir/"
     if (!rawPath.startsWith(expectedPrefix) ||
         rawPath.contains("..") ||
         rawPath.contains('\\') ||
         rawPath.contains('\u0000')
     ) {
+        Log.w("PillowfortGame", "Blocked asset request: $url")
         return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), null)
     }
 
@@ -138,6 +147,7 @@ private fun interceptLocalGameAsset(
             stream,
         )
     } catch (_: IOException) {
+        Log.e("PillowfortGame", "Missing game asset: $relativeAssetPath")
         WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), null)
     }
 }
@@ -200,6 +210,17 @@ fun PillowfortWebGameHost(
                 BRIDGE_NAME,
             )
 
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                    consoleMessage?.let { msg ->
+                        if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                            Log.e("PillowfortGame", "[${safeDir}] ${msg.message()} (${msg.sourceId()}:${msg.lineNumber()})")
+                        }
+                    }
+                    return true
+                }
+            }
+
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
@@ -212,8 +233,21 @@ fun PillowfortWebGameHost(
                 override fun shouldInterceptRequest(
                     view: WebView?,
                     request: WebResourceRequest?,
-                ): WebResourceResponse {
-                    return interceptLocalGameAsset(context, safeDir, request?.url)
+                ): WebResourceResponse? {
+                    val url = request?.url
+                    val scheme = url?.scheme
+                    if (scheme == "data" || scheme == "blob") {
+                        return null
+                    }
+                    return interceptLocalGameAsset(context, safeDir, url)
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?,
+                ) {
+                    Log.e("PillowfortGame", "Load error ${error?.errorCode}: ${error?.description} for ${request?.url}")
                 }
             }
 
