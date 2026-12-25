@@ -24,17 +24,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,8 +71,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.MilitaryRank
 import com.example.data.ServiceBranch
 import com.example.domain.DateUtils
@@ -91,6 +102,10 @@ fun ProfileScreen(
     onUpdateShowFunCounters: (Boolean) -> Unit,
     onUpdateShowCheckInCard: (Boolean) -> Unit,
     onUpdateShowVvnGameCard: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    isCheckingUpdate: Boolean,
+    updateStatusMessage: String?,
+    updateStatusIsError: Boolean,
     onShare: (String) -> Unit,
     onResetAll: () -> Unit,
     modifier: Modifier = Modifier,
@@ -342,6 +357,88 @@ fun ProfileScreen(
                 }
             }
 
+            // Updates Section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, ext.cardBorder),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SectionTitle(
+                        icon = Icons.Rounded.SystemUpdate,
+                        title = "Обновления",
+                    )
+
+                    Text(
+                        text = "Текущая версия: ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    if (!updateStatusMessage.isNullOrBlank()) {
+                        val statusColor = if (updateStatusIsError) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            ext.success
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (updateStatusIsError) {
+                                    Icons.Rounded.ErrorOutline
+                                } else {
+                                    Icons.Rounded.CheckCircle
+                                },
+                                contentDescription = null,
+                                tint = statusColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = updateStatusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = statusColor,
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !isCheckingUpdate,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("check_updates_button"),
+                    ) {
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Проверяем…")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Проверить обновления")
+                        }
+                    }
+                }
+            }
+
             // Actions Section
             Button(
                 onClick = { onShare(uiState.snapshot.shareText) },
@@ -379,7 +476,44 @@ fun ProfileScreen(
                 Text("Сбросить настройки и события")
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+                    .testTag("developer_credit_footer"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = buildAnnotatedString {
+                        append("POWERED BY ")
+                        withStyle(
+                            SpanStyle(
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        ) {
+                            append("ARGO")
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        letterSpacing = 1.6.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "ДМБ Таймер · v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 

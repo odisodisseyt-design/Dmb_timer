@@ -24,6 +24,12 @@ data class AppUpdateInfo(
     val sizeBytes: Long,
 )
 
+sealed class UpdateCheckResult {
+    data class Available(val info: AppUpdateInfo) : UpdateCheckResult()
+    data object UpToDate : UpdateCheckResult()
+    data class Error(val message: String) : UpdateCheckResult()
+}
+
 /**
  * Тихое обновление с вшитого GitHub-репозитория:
  * 1) Проверяет свежий GitHub Release и предлагает скачать подписанный APK через браузер/загрузчик.
@@ -115,21 +121,74 @@ object GitHubUpdateManager {
     suspend fun checkForAppUpdate(
         context: Context,
         currentVersionName: String = BuildConfig.VERSION_NAME,
-    ): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        if (!isRepoConfigured()) return@withContext null
+    ): AppUpdateInfo? {
+        return (checkForAppUpdateDetailed(
+            context = context,
+            currentVersionName = currentVersionName,
+            ignoreDismissed = false,
+        ) as? UpdateCheckResult.Available)?.info
+    }
+
+    /** Подробная проверка обновлений для ручного запуска с понятным статусом результата. */
+    suspend fun checkForAppUpdateDetailed(
+        context: Context,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+        ignoreDismissed: Boolean = true,
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
+        if (!isRepoConfigured()) {
+            return@withContext UpdateCheckResult.Error("Репозиторий обновлений не настроен.")
+        }
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val dismissedVersion = prefs.getString(KEY_DISMISSED_VERSION, null)
+        val dismissedVersion = if (ignoreDismissed) {
+            null
+        } else {
+            prefs.getString(KEY_DISMISSED_VERSION, null)
+        }
 
-        val response = httpGet("https://api.github.com/repos/$repoSlug/releases/latest") ?: return@withContext null
+        val response = httpGet("https://api.github.com/repos/$repoSlug/releases/latest")
+            ?: return@withContext UpdateCheckResult.Error("Нет соединения с GitHub. Проверь интернет.")
         val (code, body, _) = response
-        if (code !in 200..299 || body.isNullOrBlank()) return@withContext null
+        when (code) {
+            in 200..299 -> {
+                if (body.isNullOrBlank()) {
+                    return@withContext UpdateCheckResult.Error("Получен пустой ответ от GitHub.")
+                }
+                parseReleaseJson(
+                    body = body,
+                    currentVersionName = currentVersionName,
+                    dismissedVersion = dismissedVersion,
+                )
+            }
+            HttpURLConnection.HTTP_NOT_FOUND -> {
+                UpdateCheckResult.Error("Опубликованных релизов на GitHub пока нет.")
+            }
+            HttpURLConnection.HTTP_FORBIDDEN, 429 -> {
+                UpdateCheckResult.Error("Превышен лимит запросов GitHub. Попробуй позже.")
+            }
+            else -> {
+                UpdateCheckResult.Error("Ошибка проверки обновлений (код $code).")
+            }
+        }
+    }
 
-        runCatching {
+    internal fun parseReleaseJson(
+        body: String,
+        currentVersionName: String,
+        dismissedVersion: String?,
+    ): UpdateCheckResult {
+        return runCatching {
             val json = JSONObject(body)
             val tag = json.optString("tag_name").trim().removePrefix("v").removePrefix("V")
-            if (tag.isBlank() || tag == dismissedVersion) return@withContext null
-            if (!isVersionNewer(candidate = tag, current = currentVersionName)) return@withContext null
+            if (tag.isBlank()) {
+                return@runCatching UpdateCheckResult.Error("Не удалось определить версию релиза.")
+            }
+            if (!isVersionNewer(candidate = tag, current = currentVersionName)) {
+                return@runCatching UpdateCheckResult.UpToDate
+            }
+            if (tag == dismissedVersion) {
+                return@runCatching UpdateCheckResult.UpToDate
+            }
 
             val releasePage = json.optString("html_url").trim()
             val changelog = json.optString("body").trim()
@@ -150,16 +209,22 @@ object GitHubUpdateManager {
             }
 
             val finalDownloadUrl = apkUrl.ifBlank { releasePage }
-            if (!isAllowedGitHubUrl(finalDownloadUrl)) return@withContext null
+            if (!isAllowedGitHubUrl(finalDownloadUrl)) {
+                return@runCatching UpdateCheckResult.Error("Небезопасная ссылка на обновление.")
+            }
 
-            AppUpdateInfo(
-                versionName = tag,
-                changelog = changelog,
-                downloadUrl = finalDownloadUrl,
-                releasePageUrl = releasePage,
-                sizeBytes = apkSize,
+            UpdateCheckResult.Available(
+                AppUpdateInfo(
+                    versionName = tag,
+                    changelog = changelog,
+                    downloadUrl = finalDownloadUrl,
+                    releasePageUrl = releasePage,
+                    sizeBytes = apkSize,
+                )
             )
-        }.getOrNull()
+        }.getOrElse {
+            UpdateCheckResult.Error("Не удалось прочитать данные о релизе.")
+        }
     }
 
     fun dismissVersion(context: Context, versionName: String) {

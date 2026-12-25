@@ -42,6 +42,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ import com.example.data.DmbEventEntity
 import com.example.data.DmbPreferencesStore
 import com.example.data.DmbRepository
 import com.example.data.GitHubUpdateManager
+import com.example.data.UpdateCheckResult
 import com.example.ui.components.ASSET_DIR_NIGHT_WATCH
 import com.example.ui.components.ASSET_DIR_POST_VVN
 import com.example.ui.components.MiniGameKind
@@ -76,6 +78,7 @@ import com.example.ui.theme.DmbTimerTheme
 import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.DmbViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class DmbTab(
@@ -142,6 +145,10 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var showGamePickerSheet by remember { mutableStateOf(false) }
     var activeMiniGame by rememberSaveable { mutableStateOf<MiniGameKind?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateStatusMessage by remember { mutableStateOf<String?>(null) }
+    var updateStatusIsError by remember { mutableStateOf(false) }
 
     if (!uiState.isReady) {
         Box(
@@ -341,6 +348,40 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                             onUpdateShowFunCounters = viewModel::updateShowFunCounters,
                             onUpdateShowCheckInCard = viewModel::updateShowCheckInCard,
                             onUpdateShowVvnGameCard = viewModel::updateShowVvnGameCard,
+                            onCheckForUpdates = {
+                                if (!isCheckingUpdate) {
+                                    isCheckingUpdate = true
+                                    updateStatusMessage = null
+                                    updateStatusIsError = false
+                                    val appContext = context.applicationContext
+                                    coroutineScope.launch {
+                                        GitHubUpdateManager.syncLightweightContent(appContext)
+                                        val result = GitHubUpdateManager.checkForAppUpdateDetailed(
+                                            context = appContext,
+                                            ignoreDismissed = true,
+                                        )
+                                        isCheckingUpdate = false
+                                        when (result) {
+                                            is UpdateCheckResult.Available -> {
+                                                availableUpdate = result.info
+                                                updateStatusMessage = "Доступна версия ${result.info.versionName}"
+                                                updateStatusIsError = false
+                                            }
+                                            UpdateCheckResult.UpToDate -> {
+                                                updateStatusMessage = "Установлена последняя версия (${BuildConfig.VERSION_NAME})"
+                                                updateStatusIsError = false
+                                            }
+                                            is UpdateCheckResult.Error -> {
+                                                updateStatusMessage = result.message
+                                                updateStatusIsError = true
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            isCheckingUpdate = isCheckingUpdate,
+                            updateStatusMessage = updateStatusMessage,
+                            updateStatusIsError = updateStatusIsError,
                             onShare = shareText,
                             onResetAll = viewModel::resetAll,
                         )
