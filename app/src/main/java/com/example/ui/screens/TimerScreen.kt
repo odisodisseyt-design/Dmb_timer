@@ -46,7 +46,6 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideogameAsset
-import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
@@ -55,7 +54,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -807,10 +805,10 @@ private fun GaugePanelCard(
     onFireSalute: () -> Unit,
 ) {
     val ext = LocalDmbExtendedColors.current
-    val remainingHoursTotal = if (snapshot.status == ServiceStatus.COMPLETED) {
-        0L
-    } else {
-        snapshot.displayDays * 24L + snapshot.displayHours
+    val remainingHoursTotal = when (snapshot.status) {
+        ServiceStatus.COMPLETED -> 0L
+        ServiceStatus.BEFORE_SERVICE -> snapshot.remainingDays * 24L
+        ServiceStatus.IN_SERVICE -> snapshot.displayDays * 24L + snapshot.displayHours
     }
     val cardShape = if (isPixelTheme) RoundedCornerShape(2.dp) else RoundedCornerShape(24.dp)
 
@@ -907,7 +905,11 @@ private fun GaugePanelCard(
                             .background(MaterialTheme.colorScheme.outlineVariant),
                     )
                     GaugeStatChip(
-                        label = if (snapshot.status == ServiceStatus.COMPLETED) "НА ГРАЖДАНКЕ" else "ОСТАЛОСЬ",
+                        label = when (snapshot.status) {
+                            ServiceStatus.COMPLETED -> "НА ГРАЖДАНКЕ"
+                            ServiceStatus.BEFORE_SERVICE -> "ДО ДМБ"
+                            ServiceStatus.IN_SERVICE -> "ОСТАЛОСЬ"
+                        },
                         value = if (snapshot.status == ServiceStatus.COMPLETED) {
                             "${snapshot.displayDays} ${DateUtils.pluralRu(snapshot.displayDays, "день", "дня", "дней")}"
                         } else {

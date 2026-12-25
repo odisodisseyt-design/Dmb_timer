@@ -136,6 +136,7 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
             initialValue = ThemeMode.DARK to AccentPalette.OLIVE_BRASS,
         )
 
+    private val dayCacheLock = Any()
     private var cachedDayKey: DayCacheKey? = null
     private var cachedDayValue: DayCacheValue? = null
 
@@ -167,41 +168,44 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
             notes = rawNotes,
             todayDayMillis = todayDayMillis,
         )
-        val dayData = if (dayKey == cachedDayKey && cachedDayValue != null) {
-            cachedDayValue!!
-        } else {
-            val milestones = DmbCalculator.buildMilestones(settings, events, todayDayMillis)
-            val next = milestones.firstOrNull { !it.isPassed }
-            val notesMap = rawNotes.associate { DateUtils.startOfLocalDay(it.dayMillis) to it.text }
-            val (todayTrivia, nextTrivia) = ArmyNumberTrivia.findTodayAndNextSpecial(
-                startMillis = settings.startDateMillis,
-                endMillis = settings.endDateMillis,
-                todayMillis = todayDayMillis,
-            )
-            val checkInStatus = computeCheckInStatus(settings, todayDayMillis)
-            val bounds = rawComrades.map { entity ->
-                val start = DateUtils.startOfLocalDay(entity.startDateMillis)
-                val minEnd = DateUtils.addDaysLocal(start, 1)
-                val end = DateUtils.startOfLocalDay(entity.endDateMillis).coerceAtLeast(minEnd)
-                ComradeBounds(
-                    entity = entity,
-                    start = start,
-                    end = end,
-                    totalMs = max(end - start, 86_400_000L),
-                    totalDays = max(DateUtils.daysBetween(start, end), 1L),
+        val dayData = synchronized(dayCacheLock) {
+            val cached = cachedDayValue
+            if (dayKey == cachedDayKey && cached != null) {
+                cached
+            } else {
+                val milestones = DmbCalculator.buildMilestones(settings, events, todayDayMillis)
+                val next = milestones.firstOrNull { !it.isPassed }
+                val notesMap = rawNotes.associate { DateUtils.startOfLocalDay(it.dayMillis) to it.text }
+                val (todayTrivia, nextTrivia) = ArmyNumberTrivia.findTodayAndNextSpecial(
+                    startMillis = settings.startDateMillis,
+                    endMillis = settings.endDateMillis,
+                    todayMillis = todayDayMillis,
                 )
-            }
-            DayCacheValue(
-                milestones = milestones,
-                nextMilestone = next,
-                notesMap = notesMap,
-                todayTrivia = todayTrivia,
-                nextTrivia = nextTrivia,
-                checkInStatus = checkInStatus,
-                comradeBounds = bounds,
-            ).also {
-                cachedDayKey = dayKey
-                cachedDayValue = it
+                val checkInStatus = computeCheckInStatus(settings, todayDayMillis)
+                val bounds = rawComrades.map { entity ->
+                    val start = DateUtils.startOfLocalDay(entity.startDateMillis)
+                    val minEnd = DateUtils.addDaysLocal(start, 1)
+                    val end = DateUtils.startOfLocalDay(entity.endDateMillis).coerceAtLeast(minEnd)
+                    ComradeBounds(
+                        entity = entity,
+                        start = start,
+                        end = end,
+                        totalMs = max(end - start, 86_400_000L),
+                        totalDays = max(DateUtils.daysBetween(start, end), 1L),
+                    )
+                }
+                DayCacheValue(
+                    milestones = milestones,
+                    nextMilestone = next,
+                    notesMap = notesMap,
+                    todayTrivia = todayTrivia,
+                    nextTrivia = nextTrivia,
+                    checkInStatus = checkInStatus,
+                    comradeBounds = bounds,
+                ).also {
+                    cachedDayKey = dayKey
+                    cachedDayValue = it
+                }
             }
         }
 
@@ -268,18 +272,18 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
     private fun computeCheckInStatus(settings: DmbSettings, nowMillis: Long): CheckInStatus {
         val today = DateUtils.startOfLocalDay(nowMillis)
         val lastDay = settings.checkInLastDayMillis
-        val isCheckedToday = lastDay == today
         val daysSinceLast = if (lastDay == 0L) Long.MAX_VALUE else DateUtils.daysBetween(lastDay, today)
+        val isCheckedToday = daysSinceLast == 0L
         val activeStreak = if (daysSinceLast in 0L..1L) settings.checkInStreak else 0
 
-        val history = settings.checkInHistoryDays
+        val normalizedHistory = settings.checkInHistoryDays.mapTo(mutableSetOf()) { DateUtils.startOfLocalDay(it) }
         val cal = Calendar.getInstance()
         val lastSeven = (6 downTo 0).map { offset ->
             val day = DateUtils.addDaysLocal(today, -offset)
             cal.timeInMillis = day
             CheckInDay(
                 shortLabel = WEEKDAY_LABELS[cal.get(Calendar.DAY_OF_WEEK)] ?: "Д",
-                checked = history.contains(day) || (offset == 0 && isCheckedToday),
+                checked = normalizedHistory.any { DateUtils.daysBetween(it, day) == 0L } || (offset == 0 && isCheckedToday),
                 isToday = offset == 0,
             )
         }
@@ -464,9 +468,14 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
             val safeEnd = if (rawEnd <= safeStart) DateUtils.addDaysLocal(safeStart, 365) else rawEnd
 
             if (existingId != null && existingId > 0L) {
+                val existing = repository.getComradeById(existingId)
                 repository.updateComrade(
-                    ComradeEntity(
+                    (existing ?: ComradeEntity(
                         id = existingId,
+                        name = cleanName,
+                        startDateMillis = safeStart,
+                        endDateMillis = safeEnd,
+                    )).copy(
                         name = cleanName,
                         startDateMillis = safeStart,
                         endDateMillis = safeEnd,

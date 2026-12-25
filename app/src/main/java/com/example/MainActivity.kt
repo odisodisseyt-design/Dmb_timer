@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -41,6 +41,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -83,7 +84,7 @@ private enum class DmbTab(
 ) {
     TIMER("Таймер", Icons.Rounded.Schedule, Icons.Outlined.Schedule, "nav_timer"),
     CALENDAR("Календарь", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_calendar"),
-    EVENTS("События", Icons.Rounded.EventNote, Icons.Outlined.EventNote, "nav_events"),
+    EVENTS("События", Icons.AutoMirrored.Rounded.EventNote, Icons.AutoMirrored.Outlined.EventNote, "nav_events"),
     PROFILE("Профиль", Icons.Rounded.Person, Icons.Outlined.Person, "nav_profile"),
 }
 
@@ -133,12 +134,12 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var currentTab by remember { mutableStateOf(DmbTab.TIMER) }
+    var currentTab by rememberSaveable { mutableStateOf(DmbTab.TIMER) }
     var showEventSheet by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<DmbEventEntity?>(null) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var showGamePickerSheet by remember { mutableStateOf(false) }
-    var activeMiniGame by remember { mutableStateOf<MiniGameKind?>(null) }
+    var activeMiniGame by rememberSaveable { mutableStateOf<MiniGameKind?>(null) }
 
     LaunchedEffect(Unit) {
         val appContext = context.applicationContext

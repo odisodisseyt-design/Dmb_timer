@@ -131,7 +131,7 @@ object DmbCalculator {
 
         val elapsedMillis = (nowMillis - startMillis).coerceIn(0L, totalMillis)
         val remainingMillis = when (status) {
-            ServiceStatus.BEFORE_SERVICE -> endMillis - nowMillis
+            ServiceStatus.BEFORE_SERVICE -> (startMillis - nowMillis).coerceAtLeast(0L)
             ServiceStatus.IN_SERVICE -> (endMillis - nowMillis).coerceAtLeast(0L)
             ServiceStatus.COMPLETED -> nowMillis - endMillis
         }

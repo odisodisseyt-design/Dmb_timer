@@ -22,13 +22,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.RocketLaunch
@@ -354,7 +355,7 @@ private fun TimelineMilestoneRow(
         MilestoneKind.OATH -> Icons.Rounded.Star
         MilestoneKind.HUNDRED_PASSED -> Icons.Rounded.Check
         MilestoneKind.EQUATOR -> Icons.Rounded.Timeline
-        MilestoneKind.HUNDRED_TO_ORDER -> Icons.Rounded.EventNote
+        MilestoneKind.HUNDRED_TO_ORDER -> Icons.AutoMirrored.Rounded.EventNote
         MilestoneKind.ORDER -> Icons.Rounded.Star
         MilestoneKind.FIFTY_LEFT -> Icons.Rounded.Flag
         MilestoneKind.SPACE_TEN -> Icons.Rounded.RocketLaunch
@@ -576,7 +577,7 @@ private fun EmptyMilestonesCard(onAddClick: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.EventNote,
+                imageVector = Icons.AutoMirrored.Rounded.EventNote,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(36.dp),
@@ -634,6 +635,7 @@ private fun EventEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

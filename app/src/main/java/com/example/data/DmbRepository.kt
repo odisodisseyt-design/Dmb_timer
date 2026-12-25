@@ -85,6 +85,10 @@ class DmbRepository(
         eventDao.deleteById(id)
     }
 
+    suspend fun getComradeById(id: Long): ComradeEntity? {
+        return comradeDao.getById(id)
+    }
+
     suspend fun addComrade(comrade: ComradeEntity) {
         comradeDao.insert(comrade)
     }

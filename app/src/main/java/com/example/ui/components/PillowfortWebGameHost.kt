@@ -33,7 +33,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -175,6 +177,9 @@ fun PillowfortWebGameHost(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    val currentOnRoundComplete by rememberUpdatedState(onRoundComplete)
+    val currentOnClose by rememberUpdatedState(onClose)
+
     val webView = remember(safeDir) {
         WebView(context).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -204,8 +209,8 @@ fun PillowfortWebGameHost(
 
             addJavascriptInterface(
                 PillowfortJsBridge(
-                    onRoundComplete = onRoundComplete,
-                    onExit = onClose,
+                    onRoundComplete = { score, intercepted -> currentOnRoundComplete(score, intercepted) },
+                    onExit = { currentOnClose() },
                 ),
                 BRIDGE_NAME,
             )
@@ -272,6 +277,7 @@ fun PillowfortWebGameHost(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            webView.resumeTimers()
             webView.removeJavascriptInterface(BRIDGE_NAME)
             webView.stopLoading()
             webView.destroy()

@@ -278,5 +278,22 @@ class DmbLogicAuditTest {
         assertEquals(listOf("custom_10", "custom_20"), forward)
         assertEquals(forward, reversed)
     }
+
+    @Test
+    fun beforeService_countdownTargetsCallUpWhileRemainingDaysTargetsDmb() {
+        val now = DateUtils.createLocalDate(2026, Calendar.MAY, 1) + 12L * 3_600_000L // 1 мая, 12:00
+        val start = DateUtils.createLocalDate(2026, Calendar.MAY, 3) // 3 мая, 00:00 (через 1 дн 12 ч)
+        val end = DateUtils.createLocalDate(2027, Calendar.MAY, 3) // через 365 дней после призыва
+        val settings = DmbSettings(startDateMillis = start, endDateMillis = end)
+
+        val snap = DmbCalculator.calculate(settings, now)
+        assertEquals(ServiceStatus.BEFORE_SERVICE, snap.status)
+        assertEquals(1L, snap.displayDays)
+        assertEquals(12L, snap.displayHours)
+        assertEquals(0L, snap.displayMinutes)
+        assertEquals(0f, snap.progressFraction, 0.0001f)
+        assertEquals(367L, snap.remainingDays)
+        assertTrue(snap.shareText.contains("До начала службы осталось 1 день 12 ч."))
+    }
 }
 
