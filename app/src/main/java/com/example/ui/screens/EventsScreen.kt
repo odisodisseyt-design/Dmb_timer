@@ -27,7 +27,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
@@ -344,6 +343,9 @@ private fun TimelineMilestoneRow(
 ) {
     val ext = LocalDmbExtendedColors.current
     val nodeColor = when {
+        item.kind == MilestoneKind.TRAFFIC_RED && !item.isPassed -> Color(0xFFE85A4F)
+        item.kind == MilestoneKind.TRAFFIC_YELLOW && !item.isPassed -> Color(0xFFF0C43E)
+        item.kind == MilestoneKind.TRAFFIC_GREEN && !item.isPassed -> Color(0xFF4CAF50)
         item.isPassed -> ext.success
         isNextUpcoming -> MaterialTheme.colorScheme.primary
         item.isCustom -> MaterialTheme.colorScheme.tertiary
@@ -352,13 +354,14 @@ private fun TimelineMilestoneRow(
 
     val icon: ImageVector = when (item.kind) {
         MilestoneKind.CALL_UP -> Icons.Rounded.Flag
-        MilestoneKind.OATH -> Icons.Rounded.Star
-        MilestoneKind.HUNDRED_PASSED -> Icons.Rounded.Check
+        MilestoneKind.FRACTION -> Icons.Rounded.Timeline
+        MilestoneKind.NUMBER_TRADITION -> Icons.Rounded.Star
         MilestoneKind.EQUATOR -> Icons.Rounded.Timeline
-        MilestoneKind.HUNDRED_TO_ORDER -> Icons.AutoMirrored.Rounded.EventNote
-        MilestoneKind.ORDER -> Icons.Rounded.Star
         MilestoneKind.FIFTY_LEFT -> Icons.Rounded.Flag
         MilestoneKind.SPACE_TEN -> Icons.Rounded.RocketLaunch
+        MilestoneKind.TRAFFIC_RED -> Icons.Rounded.Flag
+        MilestoneKind.TRAFFIC_YELLOW -> Icons.Rounded.Flag
+        MilestoneKind.TRAFFIC_GREEN -> Icons.Rounded.Flag
         MilestoneKind.DMB -> Icons.Rounded.Home
         MilestoneKind.CUSTOM -> Icons.Rounded.CalendarMonth
     }
@@ -391,7 +394,14 @@ private fun TimelineMilestoneRow(
                 modifier = Modifier
                     .size(28.dp)
                     .background(
-                        color = if (item.isPassed || isNextUpcoming || item.isCustom) {
+                        color = if (
+                            item.isPassed ||
+                            isNextUpcoming ||
+                            item.isCustom ||
+                            item.kind == MilestoneKind.TRAFFIC_RED ||
+                            item.kind == MilestoneKind.TRAFFIC_YELLOW ||
+                            item.kind == MilestoneKind.TRAFFIC_GREEN
+                        ) {
                             nodeColor.copy(alpha = 0.2f)
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHigh
@@ -473,7 +483,7 @@ private fun TimelineMilestoneRow(
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
-                            maxLines = 2,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(modifier = Modifier.height(2.dp))

@@ -15,13 +15,14 @@ enum class ServiceStatus {
 
 enum class MilestoneKind {
     CALL_UP,
-    OATH,
-    HUNDRED_PASSED,
+    FRACTION,
+    NUMBER_TRADITION,
     EQUATOR,
-    HUNDRED_TO_ORDER,
-    ORDER,
     FIFTY_LEFT,
     SPACE_TEN,
+    TRAFFIC_RED,
+    TRAFFIC_YELLOW,
+    TRAFFIC_GREEN,
     DMB,
     CUSTOM,
 }
@@ -243,7 +244,6 @@ object DmbCalculator {
         val totalDays = max(DateUtils.daysBetween(start, end), 1L).toInt()
         val today = DateUtils.startOfLocalDay(nowMillis)
 
-        val orderDate = DateUtils.findOrderDateOrNull(start, end)
         val autoItems = mutableListOf<MilestoneItem>()
 
         fun addAuto(
@@ -270,95 +270,280 @@ object DmbCalculator {
             )
         }
 
+        fun addInnerAuto(
+            id: String,
+            title: String,
+            subtitle: String,
+            dateMillis: Long,
+            kind: MilestoneKind,
+        ) {
+            val dayMillis = DateUtils.startOfLocalDay(dateMillis)
+            if (dayMillis > start && dayMillis < end) {
+                addAuto(id, title, subtitle, dayMillis, kind)
+            }
+        }
+
         addAuto(
             id = "auto_call_up",
-            title = "День призыва",
-            subtitle = "Начало службы · ${DateUtils.draftSeasonLabel(start)}",
+            title = "Призыв",
+            subtitle = "День начала службы · ${DateUtils.draftSeasonLabel(start)}",
             dateMillis = start,
             kind = MilestoneKind.CALL_UP,
         )
 
-        val oathOffset = settings.oathDayOffset.coerceAtLeast(1)
-        if (totalDays > oathOffset + 15) {
-            val dayWord = DateUtils.pluralRu(oathOffset.toLong(), "день", "дня", "дней")
-            addAuto(
-                id = "auto_oath",
-                title = "Военная присяга",
-                subtitle = "Ориентировочно через $oathOffset $dayWord после призыва",
-                dateMillis = DateUtils.addDaysLocal(start, oathOffset),
-                kind = MilestoneKind.OATH,
+        addInnerAuto(
+            id = "auto_44_passed",
+            title = "Маленькие стульчики",
+            subtitle = "44 дня служим",
+            dateMillis = DateUtils.addDaysLocal(start, 44),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_300_left",
+            title = "300 дней до дембеля",
+            subtitle = "До дома осталось 300 дней",
+            dateMillis = DateUtils.addDaysLocal(end, -300),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_77_passed",
+            title = "Малые топорики",
+            subtitle = "77 дней службы",
+            dateMillis = DateUtils.addDaysLocal(start, 77),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_88_passed",
+            title = "Малые матрёшки",
+            subtitle = "88 дней службы",
+            dateMillis = DateUtils.addDaysLocal(start, 88),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        val quarter = totalDays / 4
+        if (totalDays >= 40) {
+            val quarterWord = DateUtils.pluralRu(quarter.toLong(), "день", "дня", "дней")
+            addInnerAuto(
+                id = "auto_quarter_passed",
+                title = "Прошла четверть службы",
+                subtitle = "$quarter $quarterWord после призыва",
+                dateMillis = DateUtils.addDaysLocal(start, quarter),
+                kind = MilestoneKind.FRACTION,
             )
         }
 
-        if (totalDays > 120) {
-            addAuto(
-                id = "auto_100_passed",
-                title = "Соточка (100 дней)",
-                subtitle = "Первые сто дней службы позади",
-                dateMillis = DateUtils.addDaysLocal(start, 100),
-                kind = MilestoneKind.HUNDRED_PASSED,
+        addInnerAuto(
+            id = "auto_100_passed",
+            title = "100 дней после призыва",
+            subtitle = "Первая сотня службы позади",
+            dateMillis = DateUtils.addDaysLocal(start, 100),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_111_passed",
+            title = "Малый заборчик",
+            subtitle = "111 дней после призыва",
+            dateMillis = DateUtils.addDaysLocal(start, 111),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        val third = totalDays / 3
+        if (totalDays >= 30) {
+            val thirdWord = DateUtils.pluralRu(third.toLong(), "день", "дня", "дней")
+            addInnerAuto(
+                id = "auto_third_passed",
+                title = "Прошла треть службы",
+                subtitle = "$third $thirdWord после призыва",
+                dateMillis = DateUtils.addDaysLocal(start, third),
+                kind = MilestoneKind.FRACTION,
             )
         }
 
-        if (totalDays > 20) {
-            val half = totalDays / 2
-            addAuto(
+        addInnerAuto(
+            id = "auto_222_left",
+            title = "Лебеди",
+            subtitle = "222 дня до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -222),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_220_left",
+            title = "Маленькая розетка",
+            subtitle = "220 дней до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -220),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_200_left",
+            title = "200 дней до дембеля",
+            subtitle = "До дома осталось 200 дней",
+            dateMillis = DateUtils.addDaysLocal(end, -200),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        val half = totalDays / 2
+        if (totalDays >= 20) {
+            val halfWord = DateUtils.pluralRu(half.toLong(), "день", "дня", "дней")
+            addInnerAuto(
                 id = "auto_equator",
-                title = "Экватор — 50%",
-                subtitle = "Ровно половина пути до дома",
+                title = "Экватор",
+                subtitle = "Половина службы · $half $halfWord после призыва",
                 dateMillis = DateUtils.addDaysLocal(start, half),
                 kind = MilestoneKind.EQUATOR,
             )
         }
 
-        if (orderDate != null) {
-            val minInner = DateUtils.addDaysLocal(start, 1)
-            val maxInner = DateUtils.addDaysLocal(end, -1)
-            val hundredToOrder = DateUtils.addDaysLocal(orderDate, -100)
-            if (hundredToOrder in minInner..maxInner) {
-                addAuto(
-                    id = "auto_100_to_order",
-                    title = "Стодневка до приказа",
-                    subtitle = "Традиционный отсчёт до приказа об увольнении",
-                    dateMillis = hundredToOrder,
-                    kind = MilestoneKind.HUNDRED_TO_ORDER,
-                )
-            }
+        addInnerAuto(
+            id = "auto_200_passed",
+            title = "200 дней после призыва",
+            subtitle = "Две сотни службы позади",
+            dateMillis = DateUtils.addDaysLocal(start, 200),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
 
-            if (orderDate in minInner..maxInner) {
-                addAuto(
-                    id = "auto_order",
-                    title = "Приказ министра обороны",
-                    subtitle = "Официальный старт финишной прямой",
-                    dateMillis = orderDate,
-                    kind = MilestoneKind.ORDER,
-                )
-            }
-        }
+        addInnerAuto(
+            id = "auto_220_passed",
+            title = "Большая розетка",
+            subtitle = "220 дней после призыва",
+            dateMillis = DateUtils.addDaysLocal(start, 220),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
 
-        if (totalDays > 70) {
-            addAuto(
-                id = "auto_50_left",
-                title = "Полтинник до дома",
-                subtitle = "Осталось 50 дней до увольнения",
-                dateMillis = DateUtils.addDaysLocal(end, -50),
-                kind = MilestoneKind.FIFTY_LEFT,
+        addInnerAuto(
+            id = "auto_222_passed",
+            title = "Гуси-лебеди",
+            subtitle = "222 дня после призыва",
+            dateMillis = DateUtils.addDaysLocal(start, 222),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        if (totalDays >= 30) {
+            val thirdWord = DateUtils.pluralRu(third.toLong(), "день", "дня", "дней")
+            addInnerAuto(
+                id = "auto_third_left",
+                title = "Осталась треть службы",
+                subtitle = "$third $thirdWord до дембеля",
+                dateMillis = DateUtils.addDaysLocal(end, -third),
+                kind = MilestoneKind.FRACTION,
             )
         }
 
-        if (totalDays > 20) {
-            addAuto(
-                id = "auto_space",
-                title = "Космос — 10 дней",
-                subtitle = "Обратный отсчёт перед поездом домой",
-                dateMillis = DateUtils.addDaysLocal(end, -10),
-                kind = MilestoneKind.SPACE_TEN,
+        addInnerAuto(
+            id = "auto_111_left",
+            title = "Большой заборчик",
+            subtitle = "111 дней до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -111),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_100_left",
+            title = "100 дней до дембеля",
+            subtitle = "Финишная сотня до дома",
+            dateMillis = DateUtils.addDaysLocal(end, -100),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        if (totalDays >= 40) {
+            val quarterWord = DateUtils.pluralRu(quarter.toLong(), "день", "дня", "дней")
+            addInnerAuto(
+                id = "auto_quarter_left",
+                title = "Осталась четверть службы",
+                subtitle = "$quarter $quarterWord до дембеля",
+                dateMillis = DateUtils.addDaysLocal(end, -quarter),
+                kind = MilestoneKind.FRACTION,
             )
         }
+
+        addInnerAuto(
+            id = "auto_88_left",
+            title = "Матрёшки",
+            subtitle = "88 дней до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -88),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_77_left",
+            title = "Топорики",
+            subtitle = "77 дней до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -77),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_300_passed",
+            title = "300 дней после призыва",
+            subtitle = "Три сотни службы позади",
+            dateMillis = DateUtils.addDaysLocal(start, 300),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_50_left",
+            title = "Ставьте водку в холодильник — вам до дембеля полтинник",
+            subtitle = "50 дней до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -50),
+            kind = MilestoneKind.FIFTY_LEFT,
+        )
+
+        addInnerAuto(
+            id = "auto_44_left",
+            title = "Стульчики",
+            subtitle = "44 дня до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -44),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_20_left",
+            title = "Армейская пачка",
+            subtitle = "20 дней до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -20),
+            kind = MilestoneKind.NUMBER_TRADITION,
+        )
+
+        addInnerAuto(
+            id = "auto_space",
+            title = "Космос",
+            subtitle = "10 дней до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -10),
+            kind = MilestoneKind.SPACE_TEN,
+        )
+
+        addInnerAuto(
+            id = "auto_traffic_red",
+            title = "Светофор красный",
+            subtitle = "3 дня до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -3),
+            kind = MilestoneKind.TRAFFIC_RED,
+        )
+
+        addInnerAuto(
+            id = "auto_traffic_yellow",
+            title = "Светофор жёлтый",
+            subtitle = "2 дня до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -2),
+            kind = MilestoneKind.TRAFFIC_YELLOW,
+        )
+
+        addInnerAuto(
+            id = "auto_traffic_green",
+            title = "Светофор зелёный",
+            subtitle = "1 день до дембеля",
+            dateMillis = DateUtils.addDaysLocal(end, -1),
+            kind = MilestoneKind.TRAFFIC_GREEN,
+        )
 
         addAuto(
             id = "auto_dmb",
-            title = "ДМБ — Домой!",
+            title = "Дембель",
             subtitle = "Увольнение в запас",
             dateMillis = end,
             kind = MilestoneKind.DMB,

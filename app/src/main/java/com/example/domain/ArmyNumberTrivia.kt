@@ -22,21 +22,51 @@ object ArmyNumberTrivia {
         if (!isPassedMetric) {
             remoteNicknames[n]?.takeIf { it.isNotBlank() }?.let { return it }
             when (n) {
-                0L -> return "ДМБ! Домой!"
-                1L -> return "Кол · Финальный рывок"
-                3L -> return "Три дня до дома"
-                10L -> return "Космос!"
+                0L -> return "Дембель!"
+                1L -> return "Светофор зелёный"
+                2L -> return "Светофор жёлтый"
+                3L -> return "Светофор красный"
+                10L -> return "Космос"
+                20L -> return "Армейская пачка"
+                44L -> return "Стульчики"
+                50L -> return "Полтинник до дембеля"
+                77L -> return "Топорики"
+                88L -> return "Матрёшки"
+                100L -> return "100 дней до дембеля"
+                111L -> return "Большой заборчик"
+                200L -> return "200 дней до дембеля"
+                220L -> return "Маленькая розетка"
+                222L -> return "Лебеди"
+                300L -> return "300 дней до дембеля"
             }
         } else {
             remoteNicknames[n]?.takeIf { it.isNotBlank() }?.let { label ->
-                // Не подставлять обратные фразы («до дома», «рывок», «космос») для отслуженных дней
+                // Не подставлять обратные фразы («до дома», «до дембеля», «светофор», «космос») для отслуженных дней
                 val lower = label.lowercase()
-                if (!lower.contains("до дома") && !lower.contains("финальн") && !lower.contains("космос") && !lower.contains("дмб")) {
+                if (!lower.contains("до дома") &&
+                    !lower.contains("до дембеля") &&
+                    !lower.contains("светофор") &&
+                    !lower.contains("финальн") &&
+                    !lower.contains("космос") &&
+                    !lower.contains("дмб") &&
+                    !lower.contains("дембель")
+                ) {
                     return label
                 }
             }
-            if (n == 1L) return "Первый день службы"
-            if (n == 10L) return "Первая десятка"
+            when (n) {
+                1L -> return "Первый день службы"
+                10L -> return "Первая десятка"
+                44L -> return "Маленькие стульчики"
+                77L -> return "Малые топорики"
+                88L -> return "Малые матрёшки"
+                100L -> return "100 дней после призыва"
+                111L -> return "Малый заборчик"
+                200L -> return "200 дней после призыва"
+                220L -> return "Большая розетка"
+                222L -> return "Гуси-лебеди"
+                300L -> return "300 дней после призыва"
+            }
         }
 
         val exact = when (n) {
@@ -111,13 +141,57 @@ object ArmyNumberTrivia {
 
         val list = mutableListOf<ArmyNumberBadge>()
 
-        // Check equator first!
+        // Check key service fractions first (quarter, third, equator)
+        if (total >= 40 && passed == total / 4) {
+            list.add(
+                ArmyNumberBadge(
+                    number = passed,
+                    label = "Прошла четверть службы",
+                    isPassedMetric = true,
+                    dateMillis = day,
+                    daysFromToday = diffFromToday,
+                )
+            )
+        }
+        if (total >= 30 && passed == total / 3) {
+            list.add(
+                ArmyNumberBadge(
+                    number = passed,
+                    label = "Прошла треть службы",
+                    isPassedMetric = true,
+                    dateMillis = day,
+                    daysFromToday = diffFromToday,
+                )
+            )
+        }
         if (total >= 20 && passed == total / 2) {
             list.add(
                 ArmyNumberBadge(
                     number = passed,
-                    label = "Экватор — ровно 50%",
+                    label = "Экватор — половина службы",
                     isPassedMetric = true,
+                    dateMillis = day,
+                    daysFromToday = diffFromToday,
+                )
+            )
+        }
+        if (total >= 30 && left == total / 3) {
+            list.add(
+                ArmyNumberBadge(
+                    number = left,
+                    label = "Осталась треть службы",
+                    isPassedMetric = false,
+                    dateMillis = day,
+                    daysFromToday = diffFromToday,
+                )
+            )
+        }
+        if (total >= 40 && left == total / 4) {
+            list.add(
+                ArmyNumberBadge(
+                    number = left,
+                    label = "Осталась четверть службы",
+                    isPassedMetric = false,
                     dateMillis = day,
                     daysFromToday = diffFromToday,
                 )
@@ -178,11 +252,24 @@ object ArmyNumberTrivia {
 
         var checked = 0
         while (left >= 0L && checked < 400) {
-            if (total >= 20L && passed == total / 2L) {
+            val fractionBadge = when {
+                total >= 40L && passed == total / 4L ->
+                    Triple(passed, "Прошла четверть службы", true)
+                total >= 30L && passed == total / 3L ->
+                    Triple(passed, "Прошла треть службы", true)
+                total >= 20L && passed == total / 2L ->
+                    Triple(passed, "Экватор — половина службы", true)
+                total >= 30L && left == total / 3L ->
+                    Triple(left, "Осталась треть службы", false)
+                total >= 40L && left == total / 4L ->
+                    Triple(left, "Осталась четверть службы", false)
+                else -> null
+            }
+            if (fractionBadge != null) {
                 nextBadge = ArmyNumberBadge(
-                    number = passed,
-                    label = "Экватор — ровно 50%",
-                    isPassedMetric = true,
+                    number = fractionBadge.first,
+                    label = fractionBadge.second,
+                    isPassedMetric = fractionBadge.third,
                     dateMillis = DateUtils.addDaysLocal(firstCursor, checked),
                     daysFromToday = diffFromToday,
                 )

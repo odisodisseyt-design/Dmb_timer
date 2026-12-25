@@ -69,33 +69,64 @@ class DmbLogicAuditTest {
     }
 
     @Test
-    fun buildMilestones_noBogusHundredToOrderOnShortSpan_andUsesOathOffset() {
-        val shortSettings = DmbSettings(
-            startDateMillis = DateUtils.createLocalDate(2026, Calendar.APRIL, 1),
-            endDateMillis = DateUtils.createLocalDate(2026, Calendar.JUNE, 1),
-            oathDayOffset = 21,
+    fun buildMilestones_exact31EventsInExactOrderFor365DayYear() {
+        val start = DateUtils.createLocalDate(2025, Calendar.NOVEMBER, 15)
+        val end = DateUtils.addDaysLocal(start, 365)
+        val settings = DmbSettings(startDateMillis = start, endDateMillis = end)
+
+        val items = DmbCalculator.buildMilestones(settings, emptyList(), start)
+        val expected = listOf(
+            0 to "Призыв",
+            44 to "Маленькие стульчики",
+            65 to "300 дней до дембеля",
+            77 to "Малые топорики",
+            88 to "Малые матрёшки",
+            91 to "Прошла четверть службы",
+            100 to "100 дней после призыва",
+            111 to "Малый заборчик",
+            121 to "Прошла треть службы",
+            143 to "Лебеди",
+            145 to "Маленькая розетка",
+            165 to "200 дней до дембеля",
+            182 to "Экватор",
+            200 to "200 дней после призыва",
+            220 to "Большая розетка",
+            222 to "Гуси-лебеди",
+            244 to "Осталась треть службы",
+            254 to "Большой заборчик",
+            265 to "100 дней до дембеля",
+            274 to "Осталась четверть службы",
+            277 to "Матрёшки",
+            288 to "Топорики",
+            300 to "300 дней после призыва",
+            315 to "Ставьте водку в холодильник — вам до дембеля полтинник",
+            321 to "Стульчики",
+            345 to "Армейская пачка",
+            355 to "Космос",
+            362 to "Светофор красный",
+            363 to "Светофор жёлтый",
+            364 to "Светофор зелёный",
+            365 to "Дембель",
         )
-        val items = DmbCalculator.buildMilestones(shortSettings, emptyList(), shortSettings.startDateMillis)
-        assertFalse(items.any { it.kind == MilestoneKind.ORDER })
-        assertFalse(items.any { it.kind == MilestoneKind.HUNDRED_TO_ORDER })
-        val oath = items.firstOrNull { it.kind == MilestoneKind.OATH }
-        assertNotNull(oath)
-        assertTrue(oath!!.subtitle.contains("21 день"))
+
+        val actual = items.map { item ->
+            DateUtils.daysBetween(start, item.dateMillis).toInt() to item.title
+        }
+        assertEquals(expected, actual)
     }
 
     @Test
-    fun buildMilestones_mar15DischargeIncludesRealOrderAndHundredToOrder() {
-        val settings = DmbSettings(
-            startDateMillis = DateUtils.createLocalDate(2025, Calendar.MARCH, 15),
-            endDateMillis = DateUtils.createLocalDate(2026, Calendar.MARCH, 15),
+    fun buildMilestones_shortSpanExcludesOutOfRangeEventsAndNoOrderOrOath() {
+        val shortSettings = DmbSettings(
+            startDateMillis = DateUtils.createLocalDate(2026, Calendar.APRIL, 1),
+            endDateMillis = DateUtils.createLocalDate(2026, Calendar.JUNE, 1),
         )
-        val items = DmbCalculator.buildMilestones(settings, emptyList(), DateUtils.createLocalDate(2025, Calendar.JUNE, 1))
-        val order = items.firstOrNull { it.kind == MilestoneKind.ORDER }
-        val hundred = items.firstOrNull { it.kind == MilestoneKind.HUNDRED_TO_ORDER }
-        assertNotNull(order)
-        assertNotNull(hundred)
-        assertEquals(DateUtils.createLocalDate(2025, Calendar.SEPTEMBER, 27), order!!.dateMillis)
-        assertEquals(DateUtils.addDaysLocal(order.dateMillis, -100), hundred!!.dateMillis)
+        val items = DmbCalculator.buildMilestones(shortSettings, emptyList(), shortSettings.startDateMillis)
+        assertFalse(items.any { it.title.contains("приказ", ignoreCase = true) })
+        assertFalse(items.any { it.title.contains("присяга", ignoreCase = true) })
+        assertTrue(items.all { it.dateMillis in shortSettings.startDateMillis..shortSettings.endDateMillis })
+        assertEquals("Призыв", items.first().title)
+        assertEquals("Дембель", items.last().title)
     }
 
     @Test
@@ -105,19 +136,31 @@ class DmbLogicAuditTest {
 
         val day1Badges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(start, 1), start, end, start)
         val day1Passed = day1Badges.first { it.isPassedMetric }
-        assertFalse("Day 1 passed must not say 'Финальный рывок'", day1Passed.label.contains("Финальн"))
+        assertEquals("Первый день службы", day1Passed.label)
 
         val day3Badges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(start, 3), start, end, start)
-        assertFalse(day3Badges.any { it.isPassedMetric && it.label.contains("до дома") })
+        assertFalse(day3Badges.any { it.isPassedMetric && it.label.contains("Светофор") })
 
         val day10Badges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(start, 10), start, end, start)
         assertFalse(day10Badges.any { it.isPassedMetric && it.label.contains("Космос") })
 
         val tenLeftBadges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(end, -10), start, end, start)
-        assertTrue(tenLeftBadges.any { !it.isPassedMetric && it.label == "Космос!" })
+        assertTrue(tenLeftBadges.any { !it.isPassedMetric && it.label == "Космос" })
+
+        val threeLeftBadges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(end, -3), start, end, start)
+        assertTrue(threeLeftBadges.any { !it.isPassedMetric && it.label == "Светофор красный" })
+
+        val twoLeftBadges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(end, -2), start, end, start)
+        assertTrue(twoLeftBadges.any { !it.isPassedMetric && it.label == "Светофор жёлтый" })
 
         val oneLeftBadges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(end, -1), start, end, start)
-        assertTrue(oneLeftBadges.any { !it.isPassedMetric && it.label.contains("Финальный рывок") })
+        assertTrue(oneLeftBadges.any { !it.isPassedMetric && it.label == "Светофор зелёный" })
+
+        val day44Badges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(start, 44), start, end, start)
+        assertTrue(day44Badges.any { it.isPassedMetric && it.label == "Маленькие стульчики" })
+
+        val left44Badges = ArmyNumberTrivia.badgesForDay(DateUtils.addDaysLocal(end, -44), start, end, start)
+        assertTrue(left44Badges.any { !it.isPassedMetric && it.label == "Стульчики" })
     }
 
     @Test
