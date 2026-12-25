@@ -201,11 +201,7 @@ fun HomeboundTrack(
                 text = "ПРИЗЫВ",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = "ЭКВАТОР",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (clamped >= 0.5f) ext.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
             )
             Text(
                 text = "МАРШРУТ $passedDays/$totalDays КМ",
@@ -214,11 +210,13 @@ fun HomeboundTrack(
                     fontWeight = FontWeight.SemiBold,
                 ),
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
             )
             Text(
                 text = "ДОМ",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (clamped >= 1f) ext.success else MaterialTheme.colorScheme.primary,
+                maxLines = 1,
             )
         }
     }

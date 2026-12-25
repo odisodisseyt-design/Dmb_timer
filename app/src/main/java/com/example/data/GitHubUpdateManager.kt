@@ -83,9 +83,14 @@ object GitHubUpdateManager {
             targetFile = File(context.filesDir, CACHE_TRIVIA_FILE),
             savedEtag = prefs.getString(KEY_ETAG_TRIVIA, null),
             onNewEtag = { etag -> prefs.edit().putString(KEY_ETAG_TRIVIA, etag).apply() },
-            onContentUpdated = { body ->
+            validateAndApply = { body ->
                 val parsed = parseTriviaJson(body)
-                if (parsed.isNotEmpty()) ArmyNumberTrivia.setRemoteNicknames(parsed)
+                if (parsed.isNotEmpty()) {
+                    ArmyNumberTrivia.setRemoteNicknames(parsed)
+                    true
+                } else {
+                    false
+                }
             },
         )
 
@@ -94,9 +99,14 @@ object GitHubUpdateManager {
             targetFile = File(context.filesDir, CACHE_QUOTES_FILE),
             savedEtag = prefs.getString(KEY_ETAG_QUOTES, null),
             onNewEtag = { etag -> prefs.edit().putString(KEY_ETAG_QUOTES, etag).apply() },
-            onContentUpdated = { body ->
+            validateAndApply = { body ->
                 val parsed = parseQuotesJson(body)
-                if (parsed.isNotEmpty()) DmbCalculator.setRemoteQuotes(parsed)
+                if (parsed.isNotEmpty()) {
+                    DmbCalculator.setRemoteQuotes(parsed)
+                    true
+                } else {
+                    false
+                }
             },
         )
     }
@@ -170,11 +180,17 @@ object GitHubUpdateManager {
         }
     }
 
-    private fun isAllowedGitHubUrl(url: String): Boolean {
-        val lower = url.lowercase(Locale.US)
-        return lower.startsWith("https://github.com/") ||
-            lower.startsWith("https://objects.githubusercontent.com/") ||
-            lower.startsWith("https://raw.githubusercontent.com/")
+    internal fun isAllowedGitHubUrl(url: String): Boolean {
+        return runCatching {
+            val uri = java.net.URI(url.trim())
+            val scheme = uri.scheme?.lowercase(Locale.US)
+            val host = uri.host?.lowercase(Locale.US)
+            scheme == "https" && host in setOf(
+                "github.com",
+                "objects.githubusercontent.com",
+                "raw.githubusercontent.com",
+            )
+        }.getOrDefault(false)
     }
 
     private fun syncFileWithEtag(
@@ -182,17 +198,18 @@ object GitHubUpdateManager {
         targetFile: File,
         savedEtag: String?,
         onNewEtag: (String) -> Unit,
-        onContentUpdated: (String) -> Unit,
+        validateAndApply: (String) -> Boolean,
     ) {
         val headers = if (!savedEtag.isNullOrBlank()) mapOf("If-None-Match" to savedEtag) else emptyMap()
-        val response = httpGet(url, headers) ?: return
+        val response = httpGet(url, headers, acceptHeader = "application/json") ?: return
         val (code, body, newEtag) = response
         if (code == HttpURLConnection.HTTP_NOT_MODIFIED) return
         if (code in 200..299 && !body.isNullOrBlank()) {
             runCatching {
-                targetFile.writeText(body, Charsets.UTF_8)
-                if (!newEtag.isNullOrBlank()) onNewEtag(newEtag)
-                onContentUpdated(body)
+                if (validateAndApply(body)) {
+                    targetFile.writeText(body, Charsets.UTF_8)
+                    if (!newEtag.isNullOrBlank()) onNewEtag(newEtag)
+                }
             }
         }
     }
@@ -200,13 +217,15 @@ object GitHubUpdateManager {
     private fun httpGet(
         urlString: String,
         extraHeaders: Map<String, String> = emptyMap(),
+        acceptHeader: String = "application/vnd.github+json",
     ): Triple<Int, String?, String?>? {
         return runCatching {
+            val maxBytes = 512 * 1024
             val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("Accept", acceptHeader)
                 setRequestProperty("User-Agent", "DmbTimerAndroid/${BuildConfig.VERSION_NAME}")
                 extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
             }
@@ -214,7 +233,19 @@ object GitHubUpdateManager {
                 val code = conn.responseCode
                 val etag = conn.getHeaderField("ETag")
                 val body = if (code in 200..299) {
-                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    conn.inputStream.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val read = stream.read(buf)
+                            if (read <= 0) break
+                            total += read
+                            if (total > maxBytes) return@runCatching null
+                            out.write(buf, 0, read)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    }
                 } else {
                     null
                 }
@@ -251,8 +282,18 @@ object GitHubUpdateManager {
     }
 
     internal fun isVersionNewer(candidate: String, current: String): Boolean {
-        val cParts = candidate.replace(Regex("[^0-9.]"), "").split('.').mapNotNull { it.toIntOrNull() }
-        val curParts = current.replace(Regex("[^0-9.]"), "").split('.').mapNotNull { it.toIntOrNull() }
+        fun parseNumeric(raw: String): List<Int> {
+            return raw.trim()
+                .removePrefix("v")
+                .removePrefix("V")
+                .substringBefore('-')
+                .substringBefore('+')
+                .split('.')
+                .mapNotNull { part -> part.trim().toIntOrNull() }
+        }
+        val cParts = parseNumeric(candidate)
+        val curParts = parseNumeric(current)
+        if (cParts.isEmpty()) return false
         val maxLen = maxOf(cParts.size, curParts.size)
         for (i in 0 until maxLen) {
             val c = cParts.getOrElse(i) { 0 }

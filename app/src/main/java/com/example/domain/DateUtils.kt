@@ -84,27 +84,39 @@ object DateUtils {
         val cal = Calendar.getInstance().apply { timeInMillis = epochMillis }
         val month = cal.get(Calendar.MONTH)
         val year = cal.get(Calendar.YEAR)
-        return if (month in Calendar.MARCH..Calendar.AUGUST) {
-            "ВЕСНА $year"
-        } else {
-            "ОСЕНЬ $year"
+        return when (month) {
+            Calendar.JANUARY, Calendar.FEBRUARY -> "ОСЕНЬ ${year - 1}"
+            Calendar.MARCH, Calendar.APRIL, Calendar.MAY,
+            Calendar.JUNE, Calendar.JULY, Calendar.AUGUST -> "ВЕСНА $year"
+            else -> "ОСЕНЬ $year"
         }
     }
 
-    fun findOrderDate(startMillis: Long, endMillis: Long): Long {
-        val endCal = Calendar.getInstance().apply { timeInMillis = endMillis }
-        val endYear = endCal.get(Calendar.YEAR)
-        val endMonth = endCal.get(Calendar.MONTH)
-        val springOrder = createLocalDate(endYear, Calendar.MARCH, 27)
-        val autumnOrder = createLocalDate(endYear, Calendar.SEPTEMBER, 27)
-        val prevAutumnOrder = createLocalDate(endYear - 1, Calendar.SEPTEMBER, 27)
+    /**
+     * Возвращает ближайший прошедший приказ об увольнении (27 марта или 27 сентября),
+     * попадающий в диапазон [startMillis, endMillis], либо null, если ни один приказ не попадает внутрь службы.
+     */
+    fun findOrderDateOrNull(startMillis: Long, endMillis: Long): Long? {
+        val startDay = startOfLocalDay(startMillis)
+        val endDay = startOfLocalDay(endMillis)
+        if (endDay <= startDay) return null
 
-        val candidate = when {
-            endMonth in Calendar.MARCH..Calendar.AUGUST -> springOrder
-            endMonth >= Calendar.SEPTEMBER -> autumnOrder
-            else -> prevAutumnOrder
-        }
-        return candidate.coerceIn(startMillis, endMillis)
+        val endCal = Calendar.getInstance().apply { timeInMillis = endDay }
+        val endYear = endCal.get(Calendar.YEAR)
+        val candidates = listOf(
+            createLocalDate(endYear - 1, Calendar.MARCH, 27),
+            createLocalDate(endYear - 1, Calendar.SEPTEMBER, 27),
+            createLocalDate(endYear, Calendar.MARCH, 27),
+            createLocalDate(endYear, Calendar.SEPTEMBER, 27),
+        ).sorted()
+
+        return candidates.lastOrNull { it in startDay..endDay }
+    }
+
+    fun findOrderDate(startMillis: Long, endMillis: Long): Long {
+        val startDay = startOfLocalDay(startMillis)
+        val endDay = startOfLocalDay(endMillis)
+        return findOrderDateOrNull(startDay, endDay) ?: endDay
     }
 
     fun daysBetween(fromMillis: Long, toMillis: Long): Long {

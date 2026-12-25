@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -105,6 +106,7 @@ fun EventsScreen(
     val allMilestones = uiState.milestones
     val passedCount = allMilestones.count { it.isPassed }
     val upcomingCount = allMilestones.count { !it.isPassed }
+    var pendingDeleteEvent by remember { mutableStateOf<DmbEventEntity?>(null) }
 
     val filtered = remember(allMilestones, uiState.milestoneFilter) {
         when (uiState.milestoneFilter) {
@@ -182,11 +184,35 @@ fun EventsScreen(
                         isLast = isLast,
                         isNextUpcoming = isNextUpcoming,
                         onEdit = { item.customEvent?.let(onOpenEditEvent) },
-                        onDelete = { item.customEvent?.let { onDeleteEvent(it.id) } },
+                        onDelete = { item.customEvent?.let { pendingDeleteEvent = it } },
                     )
                 }
             }
         }
+    }
+
+    pendingDeleteEvent?.let { toDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteEvent = null },
+            title = { Text("Удалить событие?") },
+            text = { Text("Событие «${toDelete.title}» будет удалено без возможности восстановления.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteEvent(toDelete.id)
+                        pendingDeleteEvent = null
+                    },
+                    modifier = Modifier.testTag("confirm_delete_event_button"),
+                ) {
+                    Text("Удалить", color = MaterialTheme.colorScheme.tertiary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteEvent = null }) {
+                    Text("Отмена")
+                }
+            },
+        )
     }
 
     if (showEditorSheet) {

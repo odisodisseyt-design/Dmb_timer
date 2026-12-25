@@ -195,6 +195,7 @@ class DmbPreferencesStore(private val context: Context) {
 
             val currentStreak = prefs[Keys.CHECK_IN_STREAK] ?: 0
             val daysSinceLast = if (lastDay == 0L) Long.MAX_VALUE else DateUtils.daysBetween(lastDay, today)
+            if (daysSinceLast <= 0L) return@edit
             val newStreak = if (daysSinceLast == 1L) currentStreak + 1 else 1
             val newBest = maxOf(prefs[Keys.CHECK_IN_BEST_STREAK] ?: 0, newStreak)
 

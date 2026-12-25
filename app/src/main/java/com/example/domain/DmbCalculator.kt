@@ -117,8 +117,9 @@ object DmbCalculator {
 
     fun calculate(settings: DmbSettings, nowMillis: Long): DmbSnapshot {
         val startMillis = DateUtils.startOfLocalDay(settings.startDateMillis)
+        val minEndMillis = DateUtils.addDaysLocal(startMillis, 1)
         val endMillis = DateUtils.startOfLocalDay(settings.endDateMillis)
-            .coerceAtLeast(startMillis + MILLIS_PER_DAY)
+            .coerceAtLeast(minEndMillis)
         val totalMillis = max(endMillis - startMillis, MILLIS_PER_DAY)
         val totalDays = max(DateUtils.daysBetween(startMillis, endMillis), 1L)
 
@@ -143,15 +144,21 @@ object DmbCalculator {
             ServiceStatus.COMPLETED -> 1f
         }
 
-        val orderMillis = DateUtils.findOrderDate(startMillis, endMillis)
-        val orderProgress = ((orderMillis - startMillis).toDouble() / totalMillis.toDouble())
-            .toFloat()
-            .coerceIn(0.05f, 0.96f)
+        val orderMillis = DateUtils.findOrderDateOrNull(startMillis, endMillis)
+        val orderProgress = if (orderMillis != null) {
+            ((orderMillis - startMillis).toDouble() / totalMillis.toDouble())
+                .toFloat()
+                .coerceIn(0.05f, 0.96f)
+        } else {
+            0.5f
+        }
 
         val todayStart = DateUtils.startOfLocalDay(nowMillis)
-        val dayElapsed = (nowMillis - todayStart).coerceIn(0L, MILLIS_PER_DAY)
-        val dayFraction = (dayElapsed.toDouble() / MILLIS_PER_DAY.toDouble()).toFloat().coerceIn(0f, 1f)
-        val dayRemaining = (MILLIS_PER_DAY - dayElapsed).coerceAtLeast(0L)
+        val nextDayStart = DateUtils.addDaysLocal(todayStart, 1)
+        val actualDayMillis = max(nextDayStart - todayStart, MILLIS_PER_HOUR)
+        val dayElapsed = (nowMillis - todayStart).coerceIn(0L, actualDayMillis)
+        val dayFraction = (dayElapsed.toDouble() / actualDayMillis.toDouble()).toFloat().coerceIn(0f, 1f)
+        val dayRemaining = (actualDayMillis - dayElapsed).coerceAtLeast(0L)
         val dayHoursLeft = dayRemaining / MILLIS_PER_HOUR
         val dayMinutesLeft = (dayRemaining % MILLIS_PER_HOUR) / MILLIS_PER_MINUTE
         val clockSecond = ((nowMillis / MILLIS_PER_SECOND) % 60L).toInt()
@@ -163,13 +170,13 @@ object DmbCalculator {
 
         val passedDays = when (status) {
             ServiceStatus.BEFORE_SERVICE -> 0L
-            ServiceStatus.IN_SERVICE -> elapsedMillis / MILLIS_PER_DAY
+            ServiceStatus.IN_SERVICE -> DateUtils.daysBetween(startMillis, todayStart).coerceIn(0L, totalDays)
             ServiceStatus.COMPLETED -> totalDays
         }
 
         val remainingDaysExact = when (status) {
             ServiceStatus.BEFORE_SERVICE -> ceil((endMillis - nowMillis).toDouble() / MILLIS_PER_DAY).toLong()
-            ServiceStatus.IN_SERVICE -> ceil(remainingMillis.toDouble() / MILLIS_PER_DAY).toLong()
+            ServiceStatus.IN_SERVICE -> DateUtils.daysBetween(todayStart, endMillis).coerceAtLeast(0L)
             ServiceStatus.COMPLETED -> 0L
         }
 
@@ -181,8 +188,8 @@ object DmbCalculator {
 
         val percentStr = String.format(Locale.US, "%.2f%%", progress * 100f)
         val activeQuotes = remoteQuotes.ifEmpty { quotes }
-        val dayOfYearIndex = abs((nowMillis / MILLIS_PER_DAY).toInt()) % activeQuotes.size
-        val quote = activeQuotes[dayOfYearIndex]
+        val localDayIndex = abs(DateUtils.daysBetween(DateUtils.createLocalDate(2020, 0, 1), todayStart).toInt())
+        val quote = activeQuotes[localDayIndex % activeQuotes.size]
         val draftLabel = DateUtils.draftSeasonLabel(startMillis)
 
         val shareText = buildShareText(
@@ -231,12 +238,12 @@ object DmbCalculator {
         nowMillis: Long,
     ): List<MilestoneItem> {
         val start = DateUtils.startOfLocalDay(settings.startDateMillis)
-        val end = DateUtils.startOfLocalDay(settings.endDateMillis)
-            .coerceAtLeast(start + MILLIS_PER_DAY)
+        val minEnd = DateUtils.addDaysLocal(start, 1)
+        val end = DateUtils.startOfLocalDay(settings.endDateMillis).coerceAtLeast(minEnd)
         val totalDays = max(DateUtils.daysBetween(start, end), 1L).toInt()
         val today = DateUtils.startOfLocalDay(nowMillis)
 
-        val orderDate = DateUtils.findOrderDate(start, end)
+        val orderDate = DateUtils.findOrderDateOrNull(start, end)
         val autoItems = mutableListOf<MilestoneItem>()
 
         fun addAuto(
@@ -271,12 +278,14 @@ object DmbCalculator {
             kind = MilestoneKind.CALL_UP,
         )
 
-        if (totalDays > 45) {
+        val oathOffset = settings.oathDayOffset.coerceAtLeast(1)
+        if (totalDays > oathOffset + 15) {
+            val dayWord = DateUtils.pluralRu(oathOffset.toLong(), "день", "дня", "дней")
             addAuto(
                 id = "auto_oath",
                 title = "Военная присяга",
-                subtitle = "Ориентировочно через 30 дней после призыва",
-                dateMillis = DateUtils.addDaysLocal(start, settings.oathDayOffset),
+                subtitle = "Ориентировочно через $oathOffset $dayWord после призыва",
+                dateMillis = DateUtils.addDaysLocal(start, oathOffset),
                 kind = MilestoneKind.OATH,
             )
         }
@@ -302,25 +311,29 @@ object DmbCalculator {
             )
         }
 
-        val hundredToOrder = DateUtils.addDaysLocal(orderDate, -100)
-        if (hundredToOrder in (start + MILLIS_PER_DAY)..(end - MILLIS_PER_DAY)) {
-            addAuto(
-                id = "auto_100_to_order",
-                title = "Стодневка до приказа",
-                subtitle = "Традиционный отсчёт до приказа об увольнении",
-                dateMillis = hundredToOrder,
-                kind = MilestoneKind.HUNDRED_TO_ORDER,
-            )
-        }
+        if (orderDate != null) {
+            val minInner = DateUtils.addDaysLocal(start, 1)
+            val maxInner = DateUtils.addDaysLocal(end, -1)
+            val hundredToOrder = DateUtils.addDaysLocal(orderDate, -100)
+            if (hundredToOrder in minInner..maxInner) {
+                addAuto(
+                    id = "auto_100_to_order",
+                    title = "Стодневка до приказа",
+                    subtitle = "Традиционный отсчёт до приказа об увольнении",
+                    dateMillis = hundredToOrder,
+                    kind = MilestoneKind.HUNDRED_TO_ORDER,
+                )
+            }
 
-        if (orderDate in (start + MILLIS_PER_DAY)..(end - MILLIS_PER_DAY)) {
-            addAuto(
-                id = "auto_order",
-                title = "Приказ министра обороны",
-                subtitle = "Официальный старт финишной прямой",
-                dateMillis = orderDate,
-                kind = MilestoneKind.ORDER,
-            )
+            if (orderDate in minInner..maxInner) {
+                addAuto(
+                    id = "auto_order",
+                    title = "Приказ министра обороны",
+                    subtitle = "Официальный старт финишной прямой",
+                    dateMillis = orderDate,
+                    kind = MilestoneKind.ORDER,
+                )
+            }
         }
 
         if (totalDays > 70) {

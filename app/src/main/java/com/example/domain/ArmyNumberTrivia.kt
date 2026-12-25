@@ -17,15 +17,30 @@ object ArmyNumberTrivia {
         remoteNicknames = overrides
     }
 
-    fun nicknameFor(n: Long): String? {
+    fun nicknameFor(n: Long, isPassedMetric: Boolean = false): String? {
         if (n < 0) return null
-        remoteNicknames[n]?.takeIf { it.isNotBlank() }?.let { return it }
+        if (!isPassedMetric) {
+            remoteNicknames[n]?.takeIf { it.isNotBlank() }?.let { return it }
+            when (n) {
+                0L -> return "ДМБ! Домой!"
+                1L -> return "Кол · Финальный рывок"
+                3L -> return "Три дня до дома"
+                10L -> return "Космос!"
+            }
+        } else {
+            remoteNicknames[n]?.takeIf { it.isNotBlank() }?.let { label ->
+                // Не подставлять обратные фразы («до дома», «рывок», «космос») для отслуженных дней
+                val lower = label.lowercase()
+                if (!lower.contains("до дома") && !lower.contains("финальн") && !lower.contains("космос") && !lower.contains("дмб")) {
+                    return label
+                }
+            }
+            if (n == 1L) return "Первый день службы"
+            if (n == 10L) return "Первая десятка"
+        }
+
         val exact = when (n) {
-            0L -> "ДМБ! Домой!"
-            1L -> "Кол · Финальный рывок"
-            3L -> "Три дня до дома"
             7L -> "Топорик"
-            10L -> "Космос!"
             11L -> "Барабанные палочки"
             12L -> "Дюжина"
             13L -> "Чёртова дюжина"
@@ -109,7 +124,7 @@ object ArmyNumberTrivia {
             )
         }
 
-        nicknameFor(passed)?.let { nick ->
+        nicknameFor(passed, isPassedMetric = true)?.let { nick ->
             if (passed > 0) {
                 list.add(
                     ArmyNumberBadge(
@@ -123,7 +138,7 @@ object ArmyNumberTrivia {
             }
         }
 
-        nicknameFor(left)?.let { nick ->
+        nicknameFor(left, isPassedMetric = false)?.let { nick ->
             if (left >= 0) {
                 list.add(
                     ArmyNumberBadge(
@@ -146,14 +161,15 @@ object ArmyNumberTrivia {
         todayMillis: Long,
     ): Pair<List<ArmyNumberBadge>, ArmyNumberBadge?> {
         val today = DateUtils.startOfLocalDay(todayMillis)
+        val start = DateUtils.startOfLocalDay(startMillis)
         val end = DateUtils.startOfLocalDay(endMillis)
-        val todayBadges = badgesForDay(today, startMillis, end, today)
+        val todayBadges = badgesForDay(today, start, end, today)
 
         var nextBadge: ArmyNumberBadge? = null
-        var cursor = DateUtils.addDaysLocal(today, 1)
+        var cursor = maxOf(DateUtils.addDaysLocal(today, 1), start)
         var checked = 0
         while (cursor <= end && checked < 400) {
-            val found = badgesForDay(cursor, startMillis, end, today)
+            val found = badgesForDay(cursor, start, end, today)
             if (found.isNotEmpty()) {
                 nextBadge = found.first()
                 break

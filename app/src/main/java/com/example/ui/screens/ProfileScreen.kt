@@ -333,8 +333,8 @@ fun ProfileScreen(
                     )
 
                     SwitchSettingRow(
-                        title = "Мини-игра Пост ВВН",
-                        subtitle = "Карточка запуска игры «Перехват БПЛА»",
+                        title = "Мини-игры Пост ВВН",
+                        subtitle = "Выбор смен: «Перехват БПЛА» и «Ночная вахта»",
                         checked = settings.showVvnGameCard,
                         onCheckedChange = onUpdateShowVvnGameCard,
                         testTag = "toggle_show_vvn_game",
@@ -554,7 +554,7 @@ fun ProfileScreen(
             onDismissRequest = { showResetDialog = false },
             title = { Text("Сбросить все данные?") },
             text = {
-                Text("Будут сброшены даты службы, данные профиля, настройки темы и все добавленные личные события.")
+                Text("Будут сброшены даты службы, данные профиля, тема, события, сослуживцы, заметки в календаре, серия чек-инов и рекорд мини-игры.")
             },
             confirmButton = {
                 TextButton(

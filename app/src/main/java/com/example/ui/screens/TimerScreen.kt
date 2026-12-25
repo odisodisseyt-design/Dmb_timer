@@ -844,7 +844,7 @@ private fun GaugePanelCard(
                 status = snapshot.status,
                 dialStyle = dialStyle,
                 saluteBurstTrigger = saluteBurstTrigger,
-                onGaugeTap = { onSelectDialStyle(nextStyle) },
+                onGaugeTap = {},
             )
 
             Spacer(modifier = Modifier.height(10.dp))

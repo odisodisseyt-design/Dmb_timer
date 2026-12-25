@@ -100,7 +100,7 @@ fun CalendarScreen(
 ) {
     val ext = LocalDmbExtendedColors.current
     val isPixel = ext.isPixelTheme
-    val todayMillis = remember { DateUtils.startOfLocalDay(System.currentTimeMillis()) }
+    val todayMillis = uiState.todayDayMillis
     val todayCal = remember(todayMillis) {
         Calendar.getInstance().apply { timeInMillis = todayMillis }
     }
@@ -868,7 +868,7 @@ private fun MonthTriviaCard(
                 )
             }
 
-            monthTrivia.distinctBy { "${it.dateMillis}_${it.number}_${it.isPassedMetric}" }.take(8).forEach { badge ->
+            monthTrivia.distinctBy { "${it.dateMillis}_${it.number}_${it.isPassedMetric}" }.forEach { badge ->
                 val isSelected = badge.dateMillis == selectedDayMillis
                 val metric = if (badge.isPassedMetric) "отслужено" else "осталось"
                 Row(

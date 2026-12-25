@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -80,6 +81,7 @@ data class DmbUiState(
     val checkInStatus: CheckInStatus = CheckInStatus(),
     val selectedUnit: CounterUnit = CounterUnit.DAYS,
     val milestoneFilter: MilestoneFilter = MilestoneFilter.ALL,
+    val todayDayMillis: Long = DateUtils.startOfLocalDay(System.currentTimeMillis()),
     val isReady: Boolean = false,
 )
 
@@ -87,8 +89,10 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
 
     private val tickerFlow = flow {
         while (true) {
-            emit(System.currentTimeMillis())
-            delay(1000L)
+            val now = System.currentTimeMillis()
+            emit(now)
+            val waitMs = (1000L - (now % 1000L) + 15L).coerceIn(50L, 1020L)
+            delay(waitMs)
         }
     }
 
@@ -151,6 +155,7 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
             checkInStatus = checkInStatus,
             selectedUnit = effectiveUnit,
             milestoneFilter = filter,
+            todayDayMillis = DateUtils.startOfLocalDay(now),
             isReady = true,
         )
     }.stateIn(
@@ -162,14 +167,24 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
     private fun calculateComradeStatus(entity: ComradeEntity, nowMillis: Long): ComradeStatus {
         val dayMs = 86_400_000L
         val start = DateUtils.startOfLocalDay(entity.startDateMillis)
-        val end = DateUtils.startOfLocalDay(entity.endDateMillis).coerceAtLeast(start + dayMs)
+        val minEnd = DateUtils.addDaysLocal(start, 1)
+        val end = DateUtils.startOfLocalDay(entity.endDateMillis).coerceAtLeast(minEnd)
         val totalMs = max(end - start, dayMs)
         val totalDays = max(DateUtils.daysBetween(start, end), 1L)
+        val today = DateUtils.startOfLocalDay(nowMillis)
         val elapsedMs = (nowMillis - start).coerceIn(0L, totalMs)
         val progress = (elapsedMs.toDouble() / totalMs.toDouble()).toFloat().coerceIn(0f, 1f)
         val isCompleted = nowMillis >= end
-        val passedDays = if (nowMillis < start) 0L else if (isCompleted) totalDays else elapsedMs / dayMs
-        val remainingDays = if (isCompleted) 0L else ceil((end - nowMillis).toDouble() / dayMs).toLong().coerceAtLeast(0L)
+        val passedDays = when {
+            nowMillis < start -> 0L
+            isCompleted -> totalDays
+            else -> DateUtils.daysBetween(start, today).coerceIn(0L, totalDays)
+        }
+        val remainingDays = when {
+            isCompleted -> 0L
+            nowMillis < start -> ceil((end - nowMillis).toDouble() / dayMs).toLong().coerceAtLeast(0L)
+            else -> DateUtils.daysBetween(today, end).coerceAtLeast(0L)
+        }
         return ComradeStatus(
             entity = entity,
             progressFraction = progress,
@@ -185,7 +200,7 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         val lastDay = settings.checkInLastDayMillis
         val isCheckedToday = lastDay == today
         val daysSinceLast = if (lastDay == 0L) Long.MAX_VALUE else DateUtils.daysBetween(lastDay, today)
-        val activeStreak = if (daysSinceLast <= 1L) settings.checkInStreak else 0
+        val activeStreak = if (daysSinceLast in 0L..1L) settings.checkInStreak else 0
 
         val weekdayLabels = mapOf(
             Calendar.MONDAY to "Пн",
@@ -225,12 +240,12 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
 
     fun updateStartDate(startMillis: Long) {
         viewModelScope.launch {
-            val current = uiState.value.settings
+            val current = repository.settings.first()
             val safeStart = DateUtils.startOfLocalDay(startMillis)
-            val safeEnd = if (safeStart >= current.endDateMillis) {
+            val safeEnd = if (safeStart >= DateUtils.startOfLocalDay(current.endDateMillis)) {
                 DateUtils.addDaysLocal(safeStart, 365)
             } else {
-                current.endDateMillis
+                DateUtils.startOfLocalDay(current.endDateMillis)
             }
             repository.updateDates(safeStart, safeEnd)
         }
@@ -238,12 +253,13 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
 
     fun updateEndDate(endMillis: Long) {
         viewModelScope.launch {
-            val current = uiState.value.settings
+            val current = repository.settings.first()
             val safeEnd = DateUtils.startOfLocalDay(endMillis)
-            val safeStart = if (safeEnd <= current.startDateMillis) {
+            val currentStart = DateUtils.startOfLocalDay(current.startDateMillis)
+            val safeStart = if (safeEnd <= currentStart) {
                 DateUtils.addDaysLocal(safeEnd, -365)
             } else {
-                current.startDateMillis
+                currentStart
             }
             repository.updateDates(safeStart, safeEnd)
         }
@@ -251,7 +267,7 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
 
     fun applyOneYearFromStart() {
         viewModelScope.launch {
-            val start = uiState.value.settings.startDateMillis
+            val start = DateUtils.startOfLocalDay(repository.settings.first().startDateMillis)
             repository.updateDates(start, DateUtils.addDaysLocal(start, 365))
         }
     }
