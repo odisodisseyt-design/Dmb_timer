@@ -4,15 +4,57 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.PixelBezelOuter
 import com.example.ui.theme.PixelLime
 import com.example.ui.theme.WarriorEra
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
+
+const val SOLDIER_SPRINT_FRAME_COUNT = 8
+const val SOLDIER_SPRINT_FRAME_WIDTH = 52
+const val SOLDIER_SPRINT_FRAME_HEIGHT = 46
+const val SOLDIER_SPRINT_CYCLE_MS = 1600 // Matches original GIF: 8 frames * 200ms
+
+fun DrawScope.drawSprintingSoldierFrame(
+    sheet: ImageBitmap,
+    x: Float,
+    groundY: Float,
+    localPhase: Float,
+    targetHeightDp: Dp = 44.dp,
+    alpha: Float = 1f,
+) {
+    val wrappedPhase = ((localPhase % 1f) + 1f) % 1f
+    val frameIndex = (wrappedPhase * SOLDIER_SPRINT_FRAME_COUNT)
+        .toInt()
+        .coerceIn(0, SOLDIER_SPRINT_FRAME_COUNT - 1)
+    val dstH = targetHeightDp.toPx().roundToInt().coerceAtLeast(1)
+    val dstW = (dstH * SOLDIER_SPRINT_FRAME_WIDTH / SOLDIER_SPRINT_FRAME_HEIGHT.toFloat())
+        .roundToInt()
+        .coerceAtLeast(1)
+    // Align body center to the original 76x76 GIF center (x=38; crop starts at x=14)
+    val dstLeft = (x - dstW * (24f / SOLDIER_SPRINT_FRAME_WIDTH)).roundToInt()
+    val dstTop = (groundY - dstH).roundToInt()
+
+    drawImage(
+        image = sheet,
+        srcOffset = IntOffset(frameIndex * SOLDIER_SPRINT_FRAME_WIDTH, 0),
+        srcSize = IntSize(SOLDIER_SPRINT_FRAME_WIDTH, SOLDIER_SPRINT_FRAME_HEIGHT),
+        dstOffset = IntOffset(dstLeft, dstTop),
+        dstSize = IntSize(dstW, dstH),
+        alpha = alpha,
+        filterQuality = FilterQuality.None,
+    )
+}
 
 fun DrawScope.drawWarriorSprite(
     era: WarriorEra,

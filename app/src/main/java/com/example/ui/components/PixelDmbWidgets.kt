@@ -42,10 +42,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -395,7 +397,7 @@ fun PixelRunnerTrack(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 460, easing = LinearEasing),
+                animation = tween(durationMillis = SOLDIER_SPRINT_CYCLE_MS, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "runner_frame",
@@ -403,18 +405,19 @@ fun PixelRunnerTrack(
     } else {
         0f
     }
-    val frameA = animPhase < 0.5f
+    val soldierSheet = ImageBitmap.imageResource(id = R.drawable.soldier_sprinting_sheet)
+    val dustPhase = (animPhase * 4f) % 1f
 
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .height(66.dp),
         ) {
             val px = 2.6.dp.toPx()
             val groundY = size.height - px * 4f
-            val startX = 16.dp.toPx()
-            val endX = size.width - 24.dp.toPx()
+            val startX = 24.dp.toPx()
+            val endX = size.width - 28.dp.toPx()
             val runnerX = startX + clamped * (endX - startX).coerceAtLeast(1f)
 
             // Pixel ground road & grass strip
@@ -439,87 +442,55 @@ fun PixelRunnerTrack(
             // Pixel goal sign post on right ("ДМБ")
             drawRect(
                 color = Color(0xFF7B7366),
-                topLeft = Offset(endX + px * 2f, groundY - px * 11f),
+                topLeft = Offset(endX + px * 3f, groundY - px * 11f),
                 size = Size(px * 1.5f, px * 11f),
             )
             drawRect(
                 color = Color(0xFF3B4D2B),
-                topLeft = Offset(endX - px * 3f, groundY - px * 14f),
+                topLeft = Offset(endX - px * 2f, groundY - px * 14f),
                 size = Size(px * 11f, px * 6f),
             )
             drawRect(
                 color = PixelBezelOuter,
-                topLeft = Offset(endX - px * 3f, groundY - px * 14f),
+                topLeft = Offset(endX - px * 2f, groundY - px * 14f),
                 size = Size(px * 11f, px),
             )
             drawRect(
                 color = PixelLime,
-                topLeft = Offset(endX + px * 1f, groundY - px * 12f),
+                topLeft = Offset(endX + px * 2f, groundY - px * 12f),
                 size = Size(px * 3f, px * 2f),
             )
 
-            // Dust puffs behind soldier boots
-            val dustShift = animPhase * 12.dp.toPx()
-            drawRect(
-                color = Color(0xFFD9C7A7).copy(alpha = 0.65f * (1f - animPhase)),
-                topLeft = Offset(runnerX - px * 5f - dustShift, groundY - px * 2.5f),
-                size = Size(px * 2.5f, px * 2f),
-            )
-            drawRect(
-                color = Color(0xFFD9C7A7).copy(alpha = 0.45f * (1f - animPhase)),
-                topLeft = Offset(runnerX - px * 8f - dustShift, groundY - px * 4f),
-                size = Size(px * 2f, px * 2f),
+            // Subtle ground contact shadow beneath boots
+            drawOval(
+                color = Color.Black.copy(alpha = 0.35f),
+                topLeft = Offset(runnerX - 14.dp.toPx(), groundY - 2.dp.toPx()),
+                size = Size(28.dp.toPx(), 4.5.dp.toPx()),
             )
 
-            // Draw blocky 16-bit running soldier silhouette
-            val bob = if (frameA) -px * 1f else 0f
-            val baseY = groundY + bob
-            fun p(ox: Float, oy: Float, w: Float, h: Float, c: Color) {
+            // Dust puffs behind soldier boots while running
+            if (isRunning) {
+                val dustShift = dustPhase * 12.dp.toPx()
                 drawRect(
-                    color = c,
-                    topLeft = Offset(runnerX + ox * px, baseY + oy * px),
-                    size = Size(w * px, h * px),
+                    color = Color(0xFFD9C7A7).copy(alpha = 0.6f * (1f - dustPhase)),
+                    topLeft = Offset(runnerX - 20.dp.toPx() - dustShift, groundY - px * 2.5f),
+                    size = Size(px * 2.5f, px * 2f),
+                )
+                drawRect(
+                    color = Color(0xFFD9C7A7).copy(alpha = 0.4f * (1f - dustPhase)),
+                    topLeft = Offset(runnerX - 26.dp.toPx() - dustShift, groundY - px * 4f),
+                    size = Size(px * 2f, px * 2f),
                 )
             }
 
-            val olive = Color(0xFF5D7A32)
-            val oliveDark = Color(0xFF3E5220)
-            val skin = Color(0xFFE0A986)
-            val boot = Color(0xFF1A191A)
-            val pack = Color(0xFF47572A)
-
-            // Backpack
-            p(-4f, -10f, 3f, 5f, pack)
-            // Torso
-            p(-1f, -10f, 4f, 5f, olive)
-            // Russian flag tiny arm patch
-            p(0f, -9f, 1.5f, 0.7f, Color.White)
-            p(0f, -8.3f, 1.5f, 0.7f, Color(0xFF1F54C7))
-            p(0f, -7.6f, 1.5f, 0.7f, Color(0xFFD6302B))
-            // Head & cap
-            p(0f, -13f, 3f, 3f, skin)
-            p(-0.5f, -14.5f, 4.5f, 1.5f, oliveDark)
-            p(2.5f, -13.5f, 2f, 0.8f, oliveDark) // visor
-            // Arms
-            if (frameA) {
-                p(3f, -9.5f, 2.5f, 1.5f, olive)
-                p(4.5f, -10.5f, 1.5f, 1.5f, skin)
-            } else {
-                p(2.5f, -8.5f, 2.5f, 1.5f, olive)
-                p(-2f, -7.5f, 2f, 1.5f, oliveDark)
-            }
-            // Legs animated 2-frame stride
-            if (frameA) {
-                p(-2.5f, -5f, 2f, 3.5f, oliveDark)
-                p(-4f, -2f, 2.5f, 2f, boot)
-                p(1.5f, -5f, 2f, 3.5f, olive)
-                p(2.5f, -2f, 2.5f, 2f, boot)
-            } else {
-                p(-0.5f, -5f, 2f, 3.5f, oliveDark)
-                p(-1f, -2f, 2.5f, 2f, boot)
-                p(0.5f, -5f, 2f, 3.5f, olive)
-                p(1.5f, -2f, 2.5f, 2f, boot)
-            }
+            // Crisp 8-frame sprinting soldier sprite
+            drawSprintingSoldierFrame(
+                sheet = soldierSheet,
+                x = runnerX,
+                groundY = groundY + 1.dp.toPx(),
+                localPhase = animPhase,
+                targetHeightDp = 46.dp,
+            )
         }
 
         Spacer(modifier = Modifier.height(6.dp))

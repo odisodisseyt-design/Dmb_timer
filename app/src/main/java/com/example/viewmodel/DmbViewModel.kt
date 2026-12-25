@@ -337,6 +337,19 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         }
     }
 
+    fun completeOnboarding(startMillis: Long, endMillis: Long) {
+        viewModelScope.launch {
+            val safeStart = DateUtils.startOfLocalDay(startMillis)
+            val rawEnd = DateUtils.startOfLocalDay(endMillis)
+            val safeEnd = if (rawEnd <= safeStart) {
+                DateUtils.addDaysLocal(safeStart, 365)
+            } else {
+                rawEnd
+            }
+            repository.completeOnboarding(safeStart, safeEnd)
+        }
+    }
+
     fun updateProfile(
         soldierName: String,
         unit: String,

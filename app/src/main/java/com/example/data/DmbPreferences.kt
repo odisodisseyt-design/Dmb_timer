@@ -67,6 +67,7 @@ data class DmbSettings(
     val checkInHistoryDays: Set<Long> = emptySet(),
     val vvnBestScore: Int = 0,
     val vvnTotalIntercepted: Int = 0,
+    val onboardingCompleted: Boolean = false,
 )
 
 class DmbPreferencesStore(private val context: Context) {
@@ -91,6 +92,7 @@ class DmbPreferencesStore(private val context: Context) {
         val CHECK_IN_HISTORY_CSV = stringPreferencesKey("check_in_history_csv")
         val VVN_BEST_SCORE = intPreferencesKey("vvn_best_score")
         val VVN_TOTAL_INTERCEPTED = intPreferencesKey("vvn_total_intercepted")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     val settingsFlow: Flow<DmbSettings> = context.dmbDataStore.data.map { prefs ->
@@ -131,6 +133,8 @@ class DmbPreferencesStore(private val context: Context) {
                 .toSet(),
             vvnBestScore = prefs[Keys.VVN_BEST_SCORE] ?: 0,
             vvnTotalIntercepted = prefs[Keys.VVN_TOTAL_INTERCEPTED] ?: 0,
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED]
+                ?: (prefs[Keys.START_DATE] != null || prefs[Keys.END_DATE] != null),
         )
     }
 
@@ -138,6 +142,14 @@ class DmbPreferencesStore(private val context: Context) {
         context.dmbDataStore.edit { prefs ->
             prefs[Keys.START_DATE] = DateUtils.startOfLocalDay(startMillis)
             prefs[Keys.END_DATE] = DateUtils.startOfLocalDay(endMillis)
+        }
+    }
+
+    suspend fun completeOnboarding(startMillis: Long, endMillis: Long) {
+        context.dmbDataStore.edit { prefs ->
+            prefs[Keys.START_DATE] = DateUtils.startOfLocalDay(startMillis)
+            prefs[Keys.END_DATE] = DateUtils.startOfLocalDay(endMillis)
+            prefs[Keys.ONBOARDING_COMPLETED] = true
         }
     }
 

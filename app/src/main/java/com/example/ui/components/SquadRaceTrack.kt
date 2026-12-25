@@ -44,15 +44,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.ComradeEntity
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalDmbExtendedColors
@@ -62,8 +65,6 @@ import com.example.ui.theme.PixelSunsetAmber
 import com.example.ui.theme.PressStart2PFontFamily
 import com.example.ui.theme.WarriorEra
 import com.example.viewmodel.ComradeStatus
-import kotlin.math.PI
-import kotlin.math.sin
 
 private data class RunnerEntry(
     val id: String,
@@ -361,14 +362,21 @@ private fun SquadLanesCanvas(
     era: WarriorEra,
 ) {
     val isPixel = era == WarriorEra.PIXEL
+    val usesSoldierGif = era == WarriorEra.DEFAULT || era == WarriorEra.PIXEL
+    val soldierSheet = if (usesSoldierGif) {
+        ImageBitmap.imageResource(id = R.drawable.soldier_sprinting_sheet)
+    } else {
+        null
+    }
     val anyActive = remember(runners) { runners.any { !it.isCompleted } }
+    val cycleMs = if (usesSoldierGif) SOLDIER_SPRINT_CYCLE_MS else 520
     val animPhase = if (anyActive) {
         val transition = rememberInfiniteTransition(label = "squad_run_anim")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 520, easing = LinearEasing),
+                animation = tween(durationMillis = cycleMs, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "stride_phase",
@@ -410,7 +418,7 @@ private fun SquadLanesCanvas(
     }
     val guideDash = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
 
-    val laneHeightDp = if (era != WarriorEra.DEFAULT) 66.dp else 52.dp
+    val laneHeightDp = if (usesSoldierGif) 74.dp else 66.dp
     val totalHeight = laneHeightDp * runners.size.coerceAtLeast(1) + 18.dp
 
     Canvas(
@@ -419,8 +427,8 @@ private fun SquadLanesCanvas(
             .height(totalHeight),
     ) {
         val laneH = laneHeightDp.toPx()
-        val padStart = 16.dp.toPx()
-        val padEnd = 26.dp.toPx()
+        val padStart = if (usesSoldierGif) 24.dp.toPx() else 16.dp.toPx()
+        val padEnd = 28.dp.toPx()
         val trackWidth = (size.width - padStart - padEnd).coerceAtLeast(1f)
 
         // Vertical background guide lines at 0%, 50%, 100%
@@ -453,13 +461,17 @@ private fun SquadLanesCanvas(
         val pillRadiusPx = if (isPixel) 2.dp.toPx() else 6.dp.toPx()
         val cornerRadius = androidx.compose.ui.geometry.CornerRadius(pillRadiusPx, pillRadiusPx)
         val pillBorderStroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-        val headClearance = if (era == WarriorEra.VVN) 40.dp.toPx() else if (era != WarriorEra.DEFAULT) 36.dp.toPx() else 28.dp.toPx()
+        val headClearance = when {
+            usesSoldierGif -> 44.dp.toPx()
+            era == WarriorEra.VVN -> 40.dp.toPx()
+            else -> 36.dp.toPx()
+        }
 
         runners.forEachIndexed { index, runner ->
             val laneTop = 10.dp.toPx() + index * laneH
             val groundY = laneTop + laneH - 7.dp.toPx()
             val runnerX = padStart + runner.progress * trackWidth
-            val localPhase = (animPhase + index * 0.27f) % 1f
+            val localPhase = if (runner.isCompleted) 0f else (animPhase + index * 0.27f) % 1f
 
             // Lane track surface
             drawLine(
@@ -502,14 +514,38 @@ private fun SquadLanesCanvas(
                 topLeft = Offset(pillX + pillPadH, pillY + pillPadV),
             )
 
-            drawWarriorSprite(
-                era = era,
-                x = runnerX,
-                groundY = groundY,
-                localPhase = localPhase,
-                accentColor = runner.accentColor,
-                isSelf = runner.isSelf,
-            )
+            if (soldierSheet != null) {
+                drawOval(
+                    color = Color.Black.copy(alpha = 0.28f),
+                    topLeft = Offset(runnerX - 13.dp.toPx(), groundY - 2.dp.toPx()),
+                    size = Size(26.dp.toPx(), 4.dp.toPx()),
+                )
+                if (!runner.isCompleted) {
+                    val dustPhase = (localPhase * 4f) % 1f
+                    val dustShift = dustPhase * 9.dp.toPx()
+                    drawCircle(
+                        color = runner.accentColor.copy(alpha = 0.28f * (1f - dustPhase)),
+                        radius = 2.4.dp.toPx(),
+                        center = Offset(runnerX - 16.dp.toPx() - dustShift, groundY - 2.5.dp.toPx()),
+                    )
+                }
+                drawSprintingSoldierFrame(
+                    sheet = soldierSheet,
+                    x = runnerX,
+                    groundY = groundY + 1.dp.toPx(),
+                    localPhase = localPhase,
+                    targetHeightDp = 42.dp,
+                )
+            } else {
+                drawWarriorSprite(
+                    era = era,
+                    x = runnerX,
+                    groundY = groundY,
+                    localPhase = localPhase,
+                    accentColor = runner.accentColor,
+                    isSelf = runner.isSelf,
+                )
+            }
         }
     }
 }

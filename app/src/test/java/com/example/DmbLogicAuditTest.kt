@@ -338,5 +338,25 @@ class DmbLogicAuditTest {
         assertEquals(367L, snap.remainingDays)
         assertTrue(snap.shareText.contains("До начала службы осталось 1 день 12 ч."))
     }
-}
 
+    @Test
+    fun onboardingDefaults_falseByDefaultAndAutoOneYearProduces365DaysAnd31Milestones() {
+        val defaults = DmbSettings()
+        assertFalse(defaults.onboardingCompleted)
+
+        val start = DateUtils.createLocalDate(2026, Calendar.MAY, 15)
+        val autoEnd = DateUtils.addDaysLocal(start, 365)
+        assertEquals(365L, DateUtils.daysBetween(start, autoEnd))
+
+        val settings = DmbSettings(
+            startDateMillis = start,
+            endDateMillis = autoEnd,
+            onboardingCompleted = true,
+        )
+        assertTrue(settings.onboardingCompleted)
+        val milestones = DmbCalculator.buildMilestones(settings, emptyList(), start)
+        assertEquals(31, milestones.size)
+        assertEquals("Призыв", milestones.first().title)
+        assertEquals("Дембель", milestones.last().title)
+    }
+}

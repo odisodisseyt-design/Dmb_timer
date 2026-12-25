@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,7 @@ import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.components.hasBundledPillowfortGame
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.EventsScreen
+import com.example.ui.screens.OnboardingSetupScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.TimerScreen
 import com.example.ui.screens.VvnDroneGameScreen
@@ -140,6 +142,23 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var showGamePickerSheet by remember { mutableStateOf(false) }
     var activeMiniGame by rememberSaveable { mutableStateOf<MiniGameKind?>(null) }
+
+    if (!uiState.isReady) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        )
+        return
+    }
+
+    if (!uiState.settings.onboardingCompleted) {
+        OnboardingSetupScreen(
+            todayDayMillis = uiState.todayDayMillis,
+            onComplete = viewModel::completeOnboarding,
+        )
+        return
+    }
 
     LaunchedEffect(Unit) {
         val appContext = context.applicationContext

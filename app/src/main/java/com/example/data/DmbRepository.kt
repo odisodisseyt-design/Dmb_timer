@@ -20,6 +20,10 @@ class DmbRepository(
         preferencesStore.updateDates(startMillis, endMillis)
     }
 
+    suspend fun completeOnboarding(startMillis: Long, endMillis: Long) {
+        preferencesStore.completeOnboarding(startMillis, endMillis)
+    }
+
     suspend fun updateProfile(
         soldierName: String,
         unit: String,
