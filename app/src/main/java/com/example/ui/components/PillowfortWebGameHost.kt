@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
@@ -13,28 +14,45 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.io.IOException
 
-private const val GAME_ASSET_PATH = "vvn_game/index.html"
-private const val GAME_ASSET_URL = "file:///android_asset/vvn_game/index.html"
-private const val GAME_ASSET_PREFIX = "file:///android_asset/vvn_game/"
+const val ASSET_DIR_POST_VVN = "vvn_game"
+const val ASSET_DIR_NIGHT_WATCH = "sumerechnyy_dozor"
+
+private const val VIRTUAL_HOST = "appassets.androidplatform.net"
 private const val BRIDGE_NAME = "AndroidBridge"
 
-fun hasBundledPillowfortGame(context: Context): Boolean {
+fun hasBundledPillowfortGame(context: Context, assetDir: String = ASSET_DIR_POST_VVN): Boolean {
+    val safeDir = assetDir.trim('/')
     return runCatching {
-        context.assets.open(GAME_ASSET_PATH).use { true }
+        context.assets.open("$safeDir/index.html").use { true }
     }.getOrDefault(false)
 }
 
@@ -57,37 +75,114 @@ private class PillowfortJsBridge(
     }
 }
 
+private fun mimeTypeForPath(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
+    "html", "htm" -> "text/html"
+    "js", "mjs" -> "application/javascript"
+    "css" -> "text/css"
+    "json" -> "application/json"
+    "png" -> "image/png"
+    "jpg", "jpeg" -> "image/jpeg"
+    "gif" -> "image/gif"
+    "webp" -> "image/webp"
+    "svg" -> "image/svg+xml"
+    "ttf" -> "font/ttf"
+    "otf" -> "font/otf"
+    "woff" -> "font/woff"
+    "woff2" -> "font/woff2"
+    "mp3" -> "audio/mpeg"
+    "wav" -> "audio/wav"
+    "ogg" -> "audio/ogg"
+    "txt" -> "text/plain"
+    else -> "application/octet-stream"
+}
+
+private fun encodingForMime(mimeType: String): String? =
+    if (mimeType.startsWith("text/") || mimeType == "application/javascript" || mimeType == "application/json") {
+        "utf-8"
+    } else {
+        null
+    }
+
+private fun interceptLocalGameAsset(
+    context: Context,
+    safeAssetDir: String,
+    url: Uri?,
+): WebResourceResponse {
+    if (url == null || url.scheme != "https" || url.host != VIRTUAL_HOST) {
+        return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), null)
+    }
+
+    val expectedPrefix = "/assets/$safeAssetDir/"
+    val rawPath = url.path.orEmpty()
+    if (!rawPath.startsWith(expectedPrefix) ||
+        rawPath.contains("..") ||
+        rawPath.contains('\\') ||
+        rawPath.contains('\u0000')
+    ) {
+        return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), null)
+    }
+
+    val relativeAssetPath = rawPath.removePrefix("/assets/")
+    return try {
+        val stream = context.assets.open(relativeAssetPath)
+        val mime = mimeTypeForPath(relativeAssetPath)
+        WebResourceResponse(
+            mime,
+            encodingForMime(mime),
+            200,
+            "OK",
+            mapOf(
+                "Cache-Control" to "no-cache",
+                "Access-Control-Allow-Origin" to "https://$VIRTUAL_HOST",
+            ),
+            stream,
+        )
+    } catch (_: IOException) {
+        WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), null)
+    }
+}
+
 /**
- * Изолированный офлайн-контейнер для встроенной HTML5-игры из Pillowfort.
- * Доступ ограничен исключительно локальными ресурсами `assets/vvn_game/`.
+ * Изолированный офлайн-контейнер для встроенных HTML5-игр из Pillowfort.
+ * Все ресурсы отдаются локально из `app/src/main/assets/<assetDir>/` через
+ * виртуальный HTTPS-origin, чтобы корректно работали шрифты, WebGL-текстуры и звук
+ * без доступа в интернет и без ослабления политики `file://`.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun PillowfortWebGameHost(
+    assetDir: String,
     onRoundComplete: (score: Int, intercepted: Int) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    showNativeCloseButton: Boolean = false,
 ) {
     BackHandler(onBack = onClose)
 
+    val safeDir = remember(assetDir) { assetDir.trim('/') }
+    val startUrl = remember(safeDir) { "https://$VIRTUAL_HOST/assets/$safeDir/index.html" }
+    val allowedOriginPrefix = remember(safeDir) { "https://$VIRTUAL_HOST/assets/$safeDir/" }
     val context = LocalContext.current
-    val webView = remember {
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val webView = remember(safeDir) {
         WebView(context).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
-            setBackgroundColor(android.graphics.Color.parseColor("#0D1624"))
+            setBackgroundColor(android.graphics.Color.parseColor("#0D101B"))
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             overScrollMode = WebView.OVER_SCROLL_NEVER
 
             settings.apply {
                 javaScriptEnabled = true
-                domStorageEnabled = true // для localStorage внутри мини-игры
+                domStorageEnabled = true // сохранение локального рекорда мини-игры
                 allowFileAccess = false
                 allowContentAccess = false
                 databaseEnabled = false
+                mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 cacheMode = WebSettings.LOAD_NO_CACHE
                 useWideViewPort = true
@@ -111,27 +206,38 @@ fun PillowfortWebGameHost(
                     request: WebResourceRequest?,
                 ): Boolean {
                     val target = request?.url?.toString().orEmpty()
-                    return !target.startsWith(GAME_ASSET_PREFIX)
+                    return !target.startsWith(allowedOriginPrefix)
                 }
 
                 override fun shouldInterceptRequest(
                     view: WebView?,
                     request: WebResourceRequest?,
-                ): WebResourceResponse? {
-                    val url = request?.url?.toString().orEmpty()
-                    if (!url.startsWith(GAME_ASSET_PREFIX)) {
-                        return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), null)
-                    }
-                    return super.shouldInterceptRequest(view, request)
+                ): WebResourceResponse {
+                    return interceptLocalGameAsset(context, safeDir, request?.url)
                 }
             }
 
-            loadUrl(GAME_ASSET_URL)
+            loadUrl(startUrl)
         }
     }
 
-    DisposableEffect(webView) {
+    DisposableEffect(webView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    webView.onPause()
+                    webView.pauseTimers()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    webView.resumeTimers()
+                    webView.onResume()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             webView.removeJavascriptInterface(BRIDGE_NAME)
             webView.stopLoading()
             webView.destroy()
@@ -141,7 +247,7 @@ fun PillowfortWebGameHost(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0D1624))
+            .background(Color(0xFF0D101B))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .testTag("pillowfort_web_game_host"),
     ) {
@@ -149,5 +255,26 @@ fun PillowfortWebGameHost(
             factory = { webView },
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (showNativeCloseButton) {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xAA0D101B))
+                    .border(1.dp, Color(0x55E4E9F2), CircleShape)
+                    .testTag("pillowfort_close_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Выйти из мини-игры",
+                    tint = Color(0xFFE4E9F2),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
     }
 }

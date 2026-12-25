@@ -57,6 +57,10 @@ import com.example.data.DmbEventEntity
 import com.example.data.DmbPreferencesStore
 import com.example.data.DmbRepository
 import com.example.data.GitHubUpdateManager
+import com.example.ui.components.ASSET_DIR_NIGHT_WATCH
+import com.example.ui.components.ASSET_DIR_POST_VVN
+import com.example.ui.components.MiniGameKind
+import com.example.ui.components.MiniGamePickerSheet
 import com.example.ui.components.PillowfortWebGameHost
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.components.hasBundledPillowfortGame
@@ -131,7 +135,8 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     var showEventSheet by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<DmbEventEntity?>(null) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
-    var showVvnGame by remember { mutableStateOf(false) }
+    var showGamePickerSheet by remember { mutableStateOf(false) }
+    var activeMiniGame by remember { mutableStateOf<MiniGameKind?>(null) }
 
     LaunchedEffect(Unit) {
         GitHubUpdateManager.syncLightweightContent(context)
@@ -269,7 +274,7 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                             onOpenProfile = { currentTab = DmbTab.PROFILE },
                             onPerformCheckIn = viewModel::performDailyCheckIn,
                             onHideCheckInCard = { viewModel.updateShowCheckInCard(false) },
-                            onOpenVvnGame = { showVvnGame = true },
+                            onOpenVvnGame = { showGamePickerSheet = true },
                             onHideVvnGameCard = { viewModel.updateShowVvnGameCard(false) },
                         )
 
@@ -316,20 +321,46 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
             }
         }
 
-        if (showVvnGame) {
-            val usePillowfort = remember { hasBundledPillowfortGame(context) }
-            if (usePillowfort) {
+        if (showGamePickerSheet) {
+            MiniGamePickerSheet(
+                vvnBestScore = uiState.settings.vvnBestScore,
+                onSelectGame = { kind ->
+                    showGamePickerSheet = false
+                    activeMiniGame = kind
+                },
+                onDismiss = { showGamePickerSheet = false },
+            )
+        }
+
+        when (activeMiniGame) {
+            MiniGameKind.POST_VVN -> {
+                val usePillowfort = remember { hasBundledPillowfortGame(context, ASSET_DIR_POST_VVN) }
+                if (usePillowfort) {
+                    PillowfortWebGameHost(
+                        assetDir = ASSET_DIR_POST_VVN,
+                        onRoundComplete = viewModel::recordVvnGameResult,
+                        onClose = { activeMiniGame = null },
+                        showNativeCloseButton = false,
+                    )
+                } else {
+                    VvnDroneGameScreen(
+                        bestScore = uiState.settings.vvnBestScore,
+                        onFinishRound = viewModel::recordVvnGameResult,
+                        onClose = { activeMiniGame = null },
+                    )
+                }
+            }
+
+            MiniGameKind.NIGHT_WATCH -> {
                 PillowfortWebGameHost(
-                    onRoundComplete = viewModel::recordVvnGameResult,
-                    onClose = { showVvnGame = false },
-                )
-            } else {
-                VvnDroneGameScreen(
-                    bestScore = uiState.settings.vvnBestScore,
-                    onFinishRound = viewModel::recordVvnGameResult,
-                    onClose = { showVvnGame = false },
+                    assetDir = ASSET_DIR_NIGHT_WATCH,
+                    onRoundComplete = { _, _ -> },
+                    onClose = { activeMiniGame = null },
+                    showNativeCloseButton = true,
                 )
             }
+
+            null -> Unit
         }
     }
 }
