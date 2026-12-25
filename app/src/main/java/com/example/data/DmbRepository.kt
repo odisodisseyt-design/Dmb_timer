@@ -53,6 +53,22 @@ class DmbRepository(
         preferencesStore.updateAmbientEmbers(enabled)
     }
 
+    suspend fun updateShowCheckInCard(show: Boolean) {
+        preferencesStore.updateShowCheckInCard(show)
+    }
+
+    suspend fun updateShowVvnGameCard(show: Boolean) {
+        preferencesStore.updateShowVvnGameCard(show)
+    }
+
+    suspend fun performDailyCheckIn() {
+        preferencesStore.performDailyCheckIn()
+    }
+
+    suspend fun recordVvnGameResult(score: Int, interceptedCount: Int) {
+        preferencesStore.recordVvnGameResult(score, interceptedCount)
+    }
+
     suspend fun addEvent(event: DmbEventEntity) {
         eventDao.insert(event)
     }

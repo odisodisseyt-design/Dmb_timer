@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -54,6 +55,19 @@ data class ComradeStatus(
     val isCompleted: Boolean,
 )
 
+data class CheckInDay(
+    val shortLabel: String,
+    val checked: Boolean,
+    val isToday: Boolean,
+)
+
+data class CheckInStatus(
+    val isCheckedInToday: Boolean = false,
+    val activeStreak: Int = 0,
+    val bestStreak: Int = 0,
+    val lastSevenDays: List<CheckInDay> = emptyList(),
+)
+
 data class DmbUiState(
     val settings: DmbSettings = DmbSettings(),
     val snapshot: DmbSnapshot = DmbCalculator.calculate(DmbSettings(), System.currentTimeMillis()),
@@ -63,6 +77,7 @@ data class DmbUiState(
     val dailyNotes: Map<Long, String> = emptyMap(),
     val todayTrivia: List<ArmyNumberBadge> = emptyList(),
     val nextTrivia: ArmyNumberBadge? = null,
+    val checkInStatus: CheckInStatus = CheckInStatus(),
     val selectedUnit: CounterUnit = CounterUnit.DAYS,
     val milestoneFilter: MilestoneFilter = MilestoneFilter.ALL,
     val isReady: Boolean = false,
@@ -112,6 +127,7 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
             endMillis = settings.endDateMillis,
             todayMillis = now,
         )
+        val checkInStatus = computeCheckInStatus(settings, now)
 
         val effectiveUnit = if (!settings.showFunCounters && unit in setOf(
                 CounterUnit.BANYAS,
@@ -132,6 +148,7 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
             dailyNotes = notesMap,
             todayTrivia = todayTrivia,
             nextTrivia = nextTrivia,
+            checkInStatus = checkInStatus,
             selectedUnit = effectiveUnit,
             milestoneFilter = filter,
             isReady = true,
@@ -160,6 +177,41 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
             remainingDays = remainingDays,
             totalDays = totalDays,
             isCompleted = isCompleted,
+        )
+    }
+
+    private fun computeCheckInStatus(settings: DmbSettings, nowMillis: Long): CheckInStatus {
+        val today = DateUtils.startOfLocalDay(nowMillis)
+        val lastDay = settings.checkInLastDayMillis
+        val isCheckedToday = lastDay == today
+        val daysSinceLast = if (lastDay == 0L) Long.MAX_VALUE else DateUtils.daysBetween(lastDay, today)
+        val activeStreak = if (daysSinceLast <= 1L) settings.checkInStreak else 0
+
+        val weekdayLabels = mapOf(
+            Calendar.MONDAY to "Пн",
+            Calendar.TUESDAY to "Вт",
+            Calendar.WEDNESDAY to "Ср",
+            Calendar.THURSDAY to "Чт",
+            Calendar.FRIDAY to "Пт",
+            Calendar.SATURDAY to "Сб",
+            Calendar.SUNDAY to "Вс",
+        )
+        val history = settings.checkInHistoryDays
+        val cal = Calendar.getInstance()
+        val lastSeven = (6 downTo 0).map { offset ->
+            val day = DateUtils.addDaysLocal(today, -offset)
+            cal.timeInMillis = day
+            CheckInDay(
+                shortLabel = weekdayLabels[cal.get(Calendar.DAY_OF_WEEK)] ?: "Д",
+                checked = history.contains(day) || (offset == 0 && isCheckedToday),
+                isToday = offset == 0,
+            )
+        }
+        return CheckInStatus(
+            isCheckedInToday = isCheckedToday,
+            activeStreak = activeStreak,
+            bestStreak = maxOf(settings.checkInBestStreak, activeStreak),
+            lastSevenDays = lastSeven,
         )
     }
 
@@ -248,6 +300,30 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
     fun updateAmbientEmbers(enabled: Boolean) {
         viewModelScope.launch {
             repository.updateAmbientEmbers(enabled)
+        }
+    }
+
+    fun updateShowCheckInCard(show: Boolean) {
+        viewModelScope.launch {
+            repository.updateShowCheckInCard(show)
+        }
+    }
+
+    fun updateShowVvnGameCard(show: Boolean) {
+        viewModelScope.launch {
+            repository.updateShowVvnGameCard(show)
+        }
+    }
+
+    fun performDailyCheckIn() {
+        viewModelScope.launch {
+            repository.performDailyCheckIn()
+        }
+    }
+
+    fun recordVvnGameResult(score: Int, interceptedCount: Int) {
+        viewModelScope.launch {
+            repository.recordVvnGameResult(score, interceptedCount)
         }
     }
 

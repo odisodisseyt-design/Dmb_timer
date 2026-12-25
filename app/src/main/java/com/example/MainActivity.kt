@@ -57,11 +57,14 @@ import com.example.data.DmbEventEntity
 import com.example.data.DmbPreferencesStore
 import com.example.data.DmbRepository
 import com.example.data.GitHubUpdateManager
+import com.example.ui.components.PillowfortWebGameHost
 import com.example.ui.components.UpdateAvailableDialog
+import com.example.ui.components.hasBundledPillowfortGame
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.EventsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.TimerScreen
+import com.example.ui.screens.VvnDroneGameScreen
 import com.example.ui.theme.DmbTimerTheme
 import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.DmbViewModel
@@ -128,6 +131,7 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     var showEventSheet by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<DmbEventEntity?>(null) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showVvnGame by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         GitHubUpdateManager.syncLightweightContent(context)
@@ -263,6 +267,10 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                             onOpenEvents = { currentTab = DmbTab.EVENTS },
                             onOpenCalendar = { currentTab = DmbTab.CALENDAR },
                             onOpenProfile = { currentTab = DmbTab.PROFILE },
+                            onPerformCheckIn = viewModel::performDailyCheckIn,
+                            onHideCheckInCard = { viewModel.updateShowCheckInCard(false) },
+                            onOpenVvnGame = { showVvnGame = true },
+                            onHideVvnGameCard = { viewModel.updateShowVvnGameCard(false) },
                         )
 
                         DmbTab.CALENDAR -> CalendarScreen(
@@ -298,11 +306,29 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                             onUpdateAccentPalette = viewModel::updateAccentPalette,
                             onUpdateShowSeconds = viewModel::updateShowSeconds,
                             onUpdateShowFunCounters = viewModel::updateShowFunCounters,
+                            onUpdateShowCheckInCard = viewModel::updateShowCheckInCard,
+                            onUpdateShowVvnGameCard = viewModel::updateShowVvnGameCard,
                             onShare = shareText,
                             onResetAll = viewModel::resetAll,
                         )
                     }
                 }
+            }
+        }
+
+        if (showVvnGame) {
+            val usePillowfort = remember { hasBundledPillowfortGame(context) }
+            if (usePillowfort) {
+                PillowfortWebGameHost(
+                    onRoundComplete = viewModel::recordVvnGameResult,
+                    onClose = { showVvnGame = false },
+                )
+            } else {
+                VvnDroneGameScreen(
+                    bestScore = uiState.settings.vvnBestScore,
+                    onFinishRound = viewModel::recordVvnGameResult,
+                    onClose = { showVvnGame = false },
+                )
             }
         }
     }

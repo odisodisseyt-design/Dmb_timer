@@ -90,7 +90,7 @@ import com.example.domain.DateUtils
 import com.example.domain.DmbSnapshot
 import com.example.domain.MilestoneItem
 import com.example.domain.ServiceStatus
-import com.example.ui.components.AmbientEmbersLayer
+import com.example.ui.components.ActivitiesQuickRow
 import com.example.ui.components.ChronographGauge
 import com.example.ui.components.ComradeEditorSheet
 import com.example.ui.components.HomeboundTrack
@@ -126,6 +126,10 @@ fun TimerScreen(
     onOpenEvents: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenProfile: () -> Unit,
+    onPerformCheckIn: () -> Unit,
+    onHideCheckInCard: () -> Unit,
+    onOpenVvnGame: () -> Unit,
+    onHideVvnGameCard: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snapshot = uiState.snapshot
@@ -248,14 +252,14 @@ fun TimerScreen(
                                 showSeconds = settings.showSeconds,
                                 isPixel = isPixel,
                             )
-                            if (uiState.todayTrivia.isNotEmpty() || uiState.nextTrivia != null) {
-                                ArmyTriviaStripCard(
-                                    todayTrivia = uiState.todayTrivia,
-                                    nextTrivia = uiState.nextTrivia,
-                                    isPixel = isPixel,
-                                    onClick = onOpenCalendar,
-                                )
-                            }
+                            ActivitiesQuickRow(
+                                showCheckIn = settings.showCheckInCard,
+                                showVvnGame = settings.showVvnGameCard,
+                                checkInStatus = uiState.checkInStatus,
+                                vvnBestScore = settings.vvnBestScore,
+                                onPerformCheckIn = onPerformCheckIn,
+                                onOpenVvnGame = onOpenVvnGame,
+                            )
                             SquadRaceCard(
                                 selfName = settings.soldierName,
                                 selfProgress = snapshot.progressFraction,
@@ -271,7 +275,14 @@ fun TimerScreen(
                                     showComradeSheet = true
                                 },
                             )
-                            DayProgressStripCard(snapshot = snapshot, isPixel = isPixel)
+                            if (uiState.todayTrivia.isNotEmpty() || uiState.nextTrivia != null) {
+                                ArmyTriviaStripCard(
+                                    todayTrivia = uiState.todayTrivia,
+                                    nextTrivia = uiState.nextTrivia,
+                                    isPixel = isPixel,
+                                    onClick = onOpenCalendar,
+                                )
+                            }
                             AlternativeCounterCard(
                                 snapshot = snapshot,
                                 selectedUnit = uiState.selectedUnit,
@@ -299,14 +310,26 @@ fun TimerScreen(
                         showSeconds = settings.showSeconds,
                         isPixel = isPixel,
                     )
-                    if (uiState.todayTrivia.isNotEmpty() || uiState.nextTrivia != null) {
-                        ArmyTriviaStripCard(
-                            todayTrivia = uiState.todayTrivia,
-                            nextTrivia = uiState.nextTrivia,
-                            isPixel = isPixel,
-                            onClick = onOpenCalendar,
-                        )
-                    }
+                    ActivitiesQuickRow(
+                        showCheckIn = settings.showCheckInCard,
+                        showVvnGame = settings.showVvnGameCard,
+                        checkInStatus = uiState.checkInStatus,
+                        vvnBestScore = settings.vvnBestScore,
+                        onPerformCheckIn = onPerformCheckIn,
+                        onOpenVvnGame = onOpenVvnGame,
+                    )
+                    GaugePanelCard(
+                        snapshot = snapshot,
+                        dialStyle = settings.dialStyle,
+                        ambientEmbers = settings.ambientEmbers,
+                        isPixelTheme = isPixel,
+                        saluteBurstTrigger = saluteTriggerId,
+                        onSelectDialStyle = onSelectDialStyle,
+                        onToggleEmbers = onToggleAmbientEmbers,
+                        onTogglePixelTheme = togglePixelTheme,
+                        onOpenThemes = { showThemeSheet = true },
+                        onFireSalute = fireSalute,
+                    )
                     SquadRaceCard(
                         selfName = settings.soldierName,
                         selfProgress = snapshot.progressFraction,
@@ -322,19 +345,14 @@ fun TimerScreen(
                             showComradeSheet = true
                         },
                     )
-                    GaugePanelCard(
-                        snapshot = snapshot,
-                        dialStyle = settings.dialStyle,
-                        ambientEmbers = settings.ambientEmbers,
-                        isPixelTheme = isPixel,
-                        saluteBurstTrigger = saluteTriggerId,
-                        onSelectDialStyle = onSelectDialStyle,
-                        onToggleEmbers = onToggleAmbientEmbers,
-                        onTogglePixelTheme = togglePixelTheme,
-                        onOpenThemes = { showThemeSheet = true },
-                        onFireSalute = fireSalute,
-                    )
-                    DayProgressStripCard(snapshot = snapshot, isPixel = isPixel)
+                    if (uiState.todayTrivia.isNotEmpty() || uiState.nextTrivia != null) {
+                        ArmyTriviaStripCard(
+                            todayTrivia = uiState.todayTrivia,
+                            nextTrivia = uiState.nextTrivia,
+                            isPixel = isPixel,
+                            onClick = onOpenCalendar,
+                        )
+                    }
                     AlternativeCounterCard(
                         snapshot = snapshot,
                         selectedUnit = uiState.selectedUnit,
@@ -802,169 +820,73 @@ private fun GaugePanelCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(if (isPixelTheme) 2.dp else 1.dp, if (isPixelTheme) PixelBezelOuter else ext.cardBorder),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            if (ambientEmbers) {
-                AmbientEmbersLayer(
-                    color = MaterialTheme.colorScheme.primary,
-                    secondaryColor = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.matchParentSize(),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            val nextStyle = when (dialStyle) {
+                DialStyle.CHRONO -> DialStyle.RADAR
+                DialStyle.RADAR -> DialStyle.SEGMENTS
+                DialStyle.SEGMENTS -> DialStyle.CHRONO
+            }
+            ChronographGauge(
+                progress = snapshot.progressFraction,
+                orderFraction = snapshot.orderProgressFraction,
+                percentText = snapshot.progressPercentFormatted,
+                passedDays = snapshot.passedDays,
+                remainingDays = snapshot.remainingDays,
+                remainingWeeks = snapshot.remainingWeeks,
+                remainingHoursTotal = remainingHoursTotal,
+                totalDays = snapshot.totalDays,
+                clockSecond = snapshot.clockSecond,
+                status = snapshot.status,
+                dialStyle = dialStyle,
+                saluteBurstTrigger = saluteBurstTrigger,
+                onGaugeTap = { onSelectDialStyle(nextStyle) },
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Минимальная строка из 2 кнопок вместо перегруженной ленты чипов
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AssistChip(
+                    onClick = onOpenThemes,
+                    label = { Text("Темы", style = MaterialTheme.typography.labelLarge) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier.testTag("open_themes_sheet_chip"),
+                )
+
+                val styleIcon = when (dialStyle) {
+                    DialStyle.CHRONO -> Icons.Rounded.Speed
+                    DialStyle.RADAR -> Icons.Rounded.Radar
+                    DialStyle.SEGMENTS -> Icons.Rounded.DonutLarge
+                }
+                AssistChip(
+                    onClick = { onSelectDialStyle(nextStyle) },
+                    label = { Text(dialStyle.label, style = MaterialTheme.typography.labelLarge) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = styleIcon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier.testTag("cycle_dial_style_chip"),
                 )
             }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                ChronographGauge(
-                    progress = snapshot.progressFraction,
-                    orderFraction = snapshot.orderProgressFraction,
-                    percentText = snapshot.progressPercentFormatted,
-                    passedDays = snapshot.passedDays,
-                    remainingDays = snapshot.remainingDays,
-                    remainingWeeks = snapshot.remainingWeeks,
-                    remainingHoursTotal = remainingHoursTotal,
-                    totalDays = snapshot.totalDays,
-                    clockSecond = snapshot.clockSecond,
-                    status = snapshot.status,
-                    dialStyle = dialStyle,
-                    saluteBurstTrigger = saluteBurstTrigger,
-                    onGaugeTap = {},
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Interactive visual flair control bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AssistChip(
-                        onClick = onOpenThemes,
-                        label = {
-                            Text(
-                                text = "Темы",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        modifier = Modifier.testTag("open_themes_sheet_chip"),
-                    )
-
-                    FilterChip(
-                        selected = isPixelTheme,
-                        onClick = onTogglePixelTheme,
-                        label = {
-                            Text(
-                                text = "16-бит",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.VideogameAsset,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.primary,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        modifier = Modifier.testTag("toggle_pixel_theme_chip"),
-                    )
-
-                    DialStyle.entries.forEach { style ->
-                        val icon = when (style) {
-                            DialStyle.CHRONO -> Icons.Rounded.Speed
-                            DialStyle.RADAR -> Icons.Rounded.Radar
-                            DialStyle.SEGMENTS -> Icons.Rounded.DonutLarge
-                        }
-                        FilterChip(
-                            selected = dialStyle == style,
-                            onClick = { onSelectDialStyle(style) },
-                            label = {
-                                Text(
-                                    text = style.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.primary,
-                                selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
-                            ),
-                            modifier = Modifier.testTag("dial_style_${style.name.lowercase()}"),
-                        )
-                    }
-
-                    FilterChip(
-                        selected = ambientEmbers,
-                        onClick = { onToggleEmbers(!ambientEmbers) },
-                        label = {
-                            Text(
-                                text = "Искры",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.secondary,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.secondary,
-                        ),
-                        modifier = Modifier.testTag("toggle_ambient_embers"),
-                    )
-
-                    AssistChip(
-                        onClick = onFireSalute,
-                        label = {
-                            Text(
-                                text = "Салют",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Celebration,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        colors = AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                            labelColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                        modifier = Modifier.testTag("salute_burst_button"),
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
@@ -1000,7 +922,6 @@ private fun GaugePanelCard(
                 }
             }
         }
-    }
 }
 
 @Composable

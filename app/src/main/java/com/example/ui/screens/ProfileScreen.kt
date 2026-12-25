@@ -89,6 +89,8 @@ fun ProfileScreen(
     onUpdateAccentPalette: (AccentPalette) -> Unit,
     onUpdateShowSeconds: (Boolean) -> Unit,
     onUpdateShowFunCounters: (Boolean) -> Unit,
+    onUpdateShowCheckInCard: (Boolean) -> Unit,
+    onUpdateShowVvnGameCard: (Boolean) -> Unit,
     onShare: (String) -> Unit,
     onResetAll: () -> Unit,
     modifier: Modifier = Modifier,
@@ -320,6 +322,22 @@ fun ProfileScreen(
                         checked = settings.showFunCounters,
                         onCheckedChange = onUpdateShowFunCounters,
                         testTag = "toggle_fun_counters",
+                    )
+
+                    SwitchSettingRow(
+                        title = "Ежедневный чек-ин",
+                        subtitle = "Карточка отметки и серии дней на главном экране",
+                        checked = settings.showCheckInCard,
+                        onCheckedChange = onUpdateShowCheckInCard,
+                        testTag = "toggle_show_checkin",
+                    )
+
+                    SwitchSettingRow(
+                        title = "Мини-игра Пост ВВН",
+                        subtitle = "Карточка запуска игры «Перехват БПЛА»",
+                        checked = settings.showVvnGameCard,
+                        onCheckedChange = onUpdateShowVvnGameCard,
+                        testTag = "toggle_show_vvn_game",
                     )
                 }
             }

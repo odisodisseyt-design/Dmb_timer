@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -57,7 +58,15 @@ data class DmbSettings(
     val showFunCounters: Boolean = true,
     val oathDayOffset: Int = 30,
     val dialStyle: DialStyle = DialStyle.CHRONO,
-    val ambientEmbers: Boolean = true,
+    val ambientEmbers: Boolean = false,
+    val showCheckInCard: Boolean = true,
+    val showVvnGameCard: Boolean = true,
+    val checkInLastDayMillis: Long = 0L,
+    val checkInStreak: Int = 0,
+    val checkInBestStreak: Int = 0,
+    val checkInHistoryDays: Set<Long> = emptySet(),
+    val vvnBestScore: Int = 0,
+    val vvnTotalIntercepted: Int = 0,
 )
 
 class DmbPreferencesStore(private val context: Context) {
@@ -74,6 +83,14 @@ class DmbPreferencesStore(private val context: Context) {
         val SHOW_FUN_COUNTERS = booleanPreferencesKey("show_fun_counters")
         val DIAL_STYLE = stringPreferencesKey("dial_style")
         val AMBIENT_EMBERS = booleanPreferencesKey("ambient_embers")
+        val SHOW_CHECK_IN_CARD = booleanPreferencesKey("show_check_in_card")
+        val SHOW_VVN_GAME_CARD = booleanPreferencesKey("show_vvn_game_card")
+        val CHECK_IN_LAST_DAY = longPreferencesKey("check_in_last_day")
+        val CHECK_IN_STREAK = intPreferencesKey("check_in_streak")
+        val CHECK_IN_BEST_STREAK = intPreferencesKey("check_in_best_streak")
+        val CHECK_IN_HISTORY_CSV = stringPreferencesKey("check_in_history_csv")
+        val VVN_BEST_SCORE = intPreferencesKey("vvn_best_score")
+        val VVN_TOTAL_INTERCEPTED = intPreferencesKey("vvn_total_intercepted")
     }
 
     val settingsFlow: Flow<DmbSettings> = context.dmbDataStore.data.map { prefs ->
@@ -101,7 +118,19 @@ class DmbPreferencesStore(private val context: Context) {
             dialStyle = prefs[Keys.DIAL_STYLE]
                 ?.let { raw -> DialStyle.entries.find { it.name == raw } }
                 ?: DialStyle.CHRONO,
-            ambientEmbers = prefs[Keys.AMBIENT_EMBERS] ?: true,
+            ambientEmbers = prefs[Keys.AMBIENT_EMBERS] ?: false,
+            showCheckInCard = prefs[Keys.SHOW_CHECK_IN_CARD] ?: true,
+            showVvnGameCard = prefs[Keys.SHOW_VVN_GAME_CARD] ?: true,
+            checkInLastDayMillis = prefs[Keys.CHECK_IN_LAST_DAY] ?: 0L,
+            checkInStreak = prefs[Keys.CHECK_IN_STREAK] ?: 0,
+            checkInBestStreak = prefs[Keys.CHECK_IN_BEST_STREAK] ?: 0,
+            checkInHistoryDays = prefs[Keys.CHECK_IN_HISTORY_CSV]
+                .orEmpty()
+                .split(',')
+                .mapNotNull { it.toLongOrNull() }
+                .toSet(),
+            vvnBestScore = prefs[Keys.VVN_BEST_SCORE] ?: 0,
+            vvnTotalIntercepted = prefs[Keys.VVN_TOTAL_INTERCEPTED] ?: 0,
         )
     }
 
@@ -148,6 +177,49 @@ class DmbPreferencesStore(private val context: Context) {
 
     suspend fun updateAmbientEmbers(enabled: Boolean) {
         context.dmbDataStore.edit { prefs -> prefs[Keys.AMBIENT_EMBERS] = enabled }
+    }
+
+    suspend fun updateShowCheckInCard(show: Boolean) {
+        context.dmbDataStore.edit { prefs -> prefs[Keys.SHOW_CHECK_IN_CARD] = show }
+    }
+
+    suspend fun updateShowVvnGameCard(show: Boolean) {
+        context.dmbDataStore.edit { prefs -> prefs[Keys.SHOW_VVN_GAME_CARD] = show }
+    }
+
+    suspend fun performDailyCheckIn(todayMillis: Long = System.currentTimeMillis()) {
+        val today = DateUtils.startOfLocalDay(todayMillis)
+        context.dmbDataStore.edit { prefs ->
+            val lastDay = prefs[Keys.CHECK_IN_LAST_DAY] ?: 0L
+            if (lastDay == today) return@edit
+
+            val currentStreak = prefs[Keys.CHECK_IN_STREAK] ?: 0
+            val daysSinceLast = if (lastDay == 0L) Long.MAX_VALUE else DateUtils.daysBetween(lastDay, today)
+            val newStreak = if (daysSinceLast == 1L) currentStreak + 1 else 1
+            val newBest = maxOf(prefs[Keys.CHECK_IN_BEST_STREAK] ?: 0, newStreak)
+
+            val history = prefs[Keys.CHECK_IN_HISTORY_CSV]
+                .orEmpty()
+                .split(',')
+                .mapNotNull { it.toLongOrNull() }
+                .toMutableSet()
+            history.add(today)
+            val trimmed = history.sortedDescending().take(60)
+
+            prefs[Keys.CHECK_IN_LAST_DAY] = today
+            prefs[Keys.CHECK_IN_STREAK] = newStreak
+            prefs[Keys.CHECK_IN_BEST_STREAK] = newBest
+            prefs[Keys.CHECK_IN_HISTORY_CSV] = trimmed.joinToString(",")
+        }
+    }
+
+    suspend fun recordVvnGameResult(score: Int, interceptedCount: Int) {
+        context.dmbDataStore.edit { prefs ->
+            val oldBest = prefs[Keys.VVN_BEST_SCORE] ?: 0
+            val oldTotal = prefs[Keys.VVN_TOTAL_INTERCEPTED] ?: 0
+            if (score > oldBest) prefs[Keys.VVN_BEST_SCORE] = score
+            if (interceptedCount > 0) prefs[Keys.VVN_TOTAL_INTERCEPTED] = oldTotal + interceptedCount
+        }
     }
 
     suspend fun resetDefaults() {
