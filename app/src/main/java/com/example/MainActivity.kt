@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,12 +56,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.ApkInstallLaunchResult
+import com.example.data.ApkInstaller
 import com.example.data.AppUpdateInfo
 import com.example.data.DmbDatabase
 import com.example.data.DmbEventEntity
 import com.example.data.DmbPreferencesStore
 import com.example.data.DmbRepository
 import com.example.data.GitHubUpdateManager
+import com.example.data.SilentUpdateScheduler
 import com.example.data.UpdateCheckResult
 import com.example.ui.components.ASSET_DIR_NIGHT_WATCH
 import com.example.ui.components.ASSET_DIR_POST_VVN
@@ -152,6 +157,7 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusMessage by remember { mutableStateOf<String?>(null) }
     var updateStatusIsError by remember { mutableStateOf(false) }
+    val silentUpdateState by GitHubUpdateManager.silentUpdateState.collectAsStateWithLifecycle()
 
     if (!uiState.isReady) {
         Box(
@@ -170,20 +176,50 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
         return
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(uiState.settings.silentUpdatesEnabled) {
         val appContext = context.applicationContext
         withContext(Dispatchers.IO) {
             GitHubUpdateManager.loadCachedContent(appContext)
         }
-        GitHubUpdateManager.syncLightweightContent(appContext)
-        availableUpdate = GitHubUpdateManager.checkForAppUpdate(appContext)
+        SilentUpdateScheduler.syncSchedule(
+            context = appContext,
+            enabled = uiState.settings.silentUpdatesEnabled,
+        )
+        if (uiState.settings.silentUpdatesEnabled) {
+            val state = GitHubUpdateManager.runSilentCycle(appContext)
+            val readyInfo = state.cachedUpdate
+            if (readyInfo != null &&
+                state.downloadedApkPath != null &&
+                ApkInstaller.canRequestPackageInstalls(appContext) &&
+                GitHubUpdateManager.shouldAutoPromptInstall(appContext, readyInfo.versionName)
+            ) {
+                GitHubUpdateManager.markAutoPromptedInstall(appContext, readyInfo.versionName)
+                GitHubUpdateManager.downloadAndInstallUpdate(appContext, readyInfo)
+            }
+        }
+    }
+
+    val launchInAppInstall: (AppUpdateInfo) -> Unit = { info ->
+        val appContext = context.applicationContext
+        coroutineScope.launch {
+            when (val installResult = GitHubUpdateManager.downloadAndInstallUpdate(appContext, info)) {
+                ApkInstallLaunchResult.NeedsPermission -> {
+                    ApkInstaller.openInstallPermissionSettings(appContext)
+                }
+                ApkInstallLaunchResult.Started -> Unit
+                is ApkInstallLaunchResult.Error -> {
+                    updateStatusMessage = installResult.message
+                    updateStatusIsError = true
+                }
+            }
+        }
     }
 
     availableUpdate?.let { info ->
         UpdateAvailableDialog(
             updateInfo = info,
             onUpdateNow = {
-                GitHubUpdateManager.openUpdateUrl(context.applicationContext, info.downloadUrl)
+                launchInAppInstall(info)
                 availableUpdate = null
             },
             onLater = {
@@ -226,13 +262,21 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                                 selected = selected,
                                 onClick = { currentTab = tab },
                                 icon = {
-                                    PixelThemeIcon(
-                                        slot = tab.pixelSlot,
-                                        fallback = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label,
-                                        size = 26.dp,
-                                        active = selected,
-                                    )
+                                    BadgedBox(
+                                        badge = {
+                                            if (tab == DmbTab.PROFILE && silentUpdateState.cachedUpdate != null) {
+                                                Badge(containerColor = MaterialTheme.colorScheme.primary)
+                                            }
+                                        },
+                                    ) {
+                                        PixelThemeIcon(
+                                            slot = tab.pixelSlot,
+                                            fallback = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label,
+                                            size = 26.dp,
+                                            active = selected,
+                                        )
+                                    }
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationBarItemDefaults.colors(
@@ -285,13 +329,21 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                                 selected = selected,
                                 onClick = { currentTab = tab },
                                 icon = {
-                                    PixelThemeIcon(
-                                        slot = tab.pixelSlot,
-                                        fallback = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label,
-                                        size = 26.dp,
-                                        active = selected,
-                                    )
+                                    BadgedBox(
+                                        badge = {
+                                            if (tab == DmbTab.PROFILE && silentUpdateState.cachedUpdate != null) {
+                                                Badge(containerColor = MaterialTheme.colorScheme.primary)
+                                            }
+                                        },
+                                    ) {
+                                        PixelThemeIcon(
+                                            slot = tab.pixelSlot,
+                                            fallback = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label,
+                                            size = 26.dp,
+                                            active = selected,
+                                        )
+                                    }
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationRailItemDefaults.colors(
@@ -363,6 +415,12 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                             onUpdateShowFunCounters = viewModel::updateShowFunCounters,
                             onUpdateShowCheckInCard = viewModel::updateShowCheckInCard,
                             onUpdateShowVvnGameCard = viewModel::updateShowVvnGameCard,
+                            onUpdateSilentUpdatesEnabled = viewModel::updateSilentUpdatesEnabled,
+                            silentUpdateState = silentUpdateState,
+                            onOpenSilentUpdate = launchInAppInstall,
+                            onDismissSilentUpdate = { info ->
+                                GitHubUpdateManager.dismissVersion(context.applicationContext, info.versionName)
+                            },
                             onCheckForUpdates = {
                                 if (!isCheckingUpdate) {
                                     isCheckingUpdate = true

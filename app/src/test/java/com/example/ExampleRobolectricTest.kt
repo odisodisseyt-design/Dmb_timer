@@ -54,4 +54,42 @@ class ExampleRobolectricTest {
 
     assertTrue(GitHubUpdateManager.parseReleaseJson("{invalid", currentVersionName = "1.0", dismissedVersion = null) is UpdateCheckResult.Error)
   }
+
+  @Test
+  fun `silent update cache persists and dismiss clears cached info`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val info = com.example.data.AppUpdateInfo(
+      versionName = "99.0.0",
+      changelog = "Тихое обновление",
+      downloadUrl = "https://github.com/odisodisseyt-design/Dmb_timer/releases/tag/v99.0.0",
+      releasePageUrl = "https://github.com/odisodisseyt-design/Dmb_timer/releases/tag/v99.0.0",
+      sizeBytes = 4096L,
+    )
+    GitHubUpdateManager.saveCachedUpdate(context, info)
+    val loaded = GitHubUpdateManager.refreshSilentStateFromPrefs(context, currentVersionName = "1.0")
+    assertEquals("99.0.0", loaded.cachedUpdate?.versionName)
+
+    GitHubUpdateManager.dismissVersion(context, "99.0.0")
+    val afterDismiss = GitHubUpdateManager.refreshSilentStateFromPrefs(context, currentVersionName = "1.0")
+    assertEquals(null, afterDismiss.cachedUpdate)
+  }
+
+  @Test
+  fun `apk signature and release asset url validation works`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    assertTrue(GitHubUpdateManager.isAllowedGitHubUrl("https://release-assets.githubusercontent.com/some/app.apk"))
+    assertTrue(GitHubUpdateManager.isApkAssetUrl("https://github.com/odisodisseyt-design/Dmb_timer/releases/download/v1.1/app.apk?token=123"))
+
+    val tempDir = context.cacheDir
+    val badFile = java.io.File(tempDir, "bad_update.apk")
+    badFile.writeText("not-a-zip")
+    assertTrue(!com.example.data.ApkInstaller.hasValidApkSignature(badFile))
+
+    val validFile = java.io.File(tempDir, "valid_update.apk")
+    validFile.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x00))
+    assertTrue(com.example.data.ApkInstaller.hasValidApkSignature(validFile))
+
+    badFile.delete()
+    validFile.delete()
+  }
 }

@@ -65,6 +65,10 @@ class DmbRepository(
         preferencesStore.updateShowVvnGameCard(show)
     }
 
+    suspend fun updateSilentUpdatesEnabled(enabled: Boolean) {
+        preferencesStore.updateSilentUpdatesEnabled(enabled)
+    }
+
     suspend fun performDailyCheckIn() {
         preferencesStore.performDailyCheckIn()
     }

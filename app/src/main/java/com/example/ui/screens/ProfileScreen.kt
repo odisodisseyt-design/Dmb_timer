@@ -47,6 +47,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -79,8 +80,10 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.data.AppUpdateInfo
 import com.example.data.MilitaryRank
 import com.example.data.ServiceBranch
+import com.example.data.SilentUpdateState
 import com.example.domain.DateUtils
 import com.example.ui.components.PixelAssetSlot
 import com.example.ui.components.PixelThemeIcon
@@ -89,6 +92,9 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalDmbExtendedColors
 import com.example.ui.theme.ThemeMode
 import com.example.viewmodel.DmbUiState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +110,10 @@ fun ProfileScreen(
     onUpdateShowFunCounters: (Boolean) -> Unit,
     onUpdateShowCheckInCard: (Boolean) -> Unit,
     onUpdateShowVvnGameCard: (Boolean) -> Unit,
+    onUpdateSilentUpdatesEnabled: (Boolean) -> Unit,
+    silentUpdateState: SilentUpdateState,
+    onOpenSilentUpdate: (AppUpdateInfo) -> Unit,
+    onDismissSilentUpdate: (AppUpdateInfo) -> Unit,
     onCheckForUpdates: () -> Unit,
     isCheckingUpdate: Boolean,
     updateStatusMessage: String?,
@@ -384,6 +394,107 @@ fun ProfileScreen(
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+
+                    SwitchSettingRow(
+                        title = "Бесшумные обновления",
+                        subtitle = "Фоновая синхронизация цитат, фактов и предзагрузка APK без всплывающих окон",
+                        checked = settings.silentUpdatesEnabled,
+                        onCheckedChange = onUpdateSilentUpdatesEnabled,
+                        testTag = "toggle_silent_updates",
+                    )
+
+                    Text(
+                        text = formatLastSyncLabel(silentUpdateState.lastSyncMillis),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    silentUpdateState.cachedUpdate?.let { cached ->
+                        val sizeText = if (cached.sizeBytes > 0L) {
+                            val mb = cached.sizeBytes.toDouble() / (1024.0 * 1024.0)
+                            String.format(Locale.US, " · %.1f МБ", mb)
+                        } else {
+                            ""
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Доступна версия ${cached.versionName}$sizeText",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = when {
+                                        silentUpdateState.downloadedApkPath != null ->
+                                            "APK загружен в фоне и готов к установке внутри приложения."
+                                        cached.changelog.isNotBlank() -> cached.changelog
+                                        else -> "На GitHub вышла новая сборка. Нажмите «Установить» для загрузки."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                )
+                                if (silentUpdateState.isDownloading) {
+                                    val progress = silentUpdateState.downloadProgress
+                                    if (progress != null) {
+                                        LinearProgressIndicator(
+                                            progress = { progress },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
+                                silentUpdateState.installStatusMessage?.let { status ->
+                                    Text(
+                                        text = status,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (silentUpdateState.installStatusIsError) {
+                                            MaterialTheme.colorScheme.tertiary
+                                        } else {
+                                            ext.success
+                                        },
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Button(
+                                        onClick = { onOpenSilentUpdate(cached) },
+                                        enabled = !silentUpdateState.isDownloading,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("silent_update_open_button"),
+                                    ) {
+                                        Text(
+                                            when {
+                                                silentUpdateState.isDownloading -> "Загрузка…"
+                                                silentUpdateState.downloadedApkPath != null -> "Установить"
+                                                else -> "Скачать и установить"
+                                            }
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { onDismissSilentUpdate(cached) },
+                                        enabled = !silentUpdateState.isDownloading,
+                                        modifier = Modifier.testTag("silent_update_dismiss_button"),
+                                    ) {
+                                        Text("Скрыть")
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     if (!updateStatusMessage.isNullOrBlank()) {
                         val statusColor = if (updateStatusIsError) {
@@ -809,4 +920,10 @@ private fun SwitchSettingRow(
             modifier = Modifier.testTag(testTag),
         )
     }
+}
+
+private fun formatLastSyncLabel(millis: Long): String {
+    if (millis <= 0L) return "Последняя тихая проверка: ожидает подключения"
+    val formatter = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+    return "Последняя тихая проверка: ${formatter.format(Date(millis))}"
 }

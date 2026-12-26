@@ -409,6 +409,12 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         }
     }
 
+    fun updateSilentUpdatesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateSilentUpdatesEnabled(enabled)
+        }
+    }
+
     fun performDailyCheckIn() {
         viewModelScope.launch {
             repository.performDailyCheckIn()

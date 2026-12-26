@@ -2,16 +2,22 @@ package com.example.data
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import com.example.BuildConfig
 import com.example.domain.ArmyNumberTrivia
 import com.example.domain.ArmyQuote
 import com.example.domain.DmbCalculator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -30,6 +36,16 @@ sealed class UpdateCheckResult {
     data class Error(val message: String) : UpdateCheckResult()
 }
 
+data class SilentUpdateState(
+    val lastSyncMillis: Long = 0L,
+    val cachedUpdate: AppUpdateInfo? = null,
+    val downloadedApkPath: String? = null,
+    val isDownloading: Boolean = false,
+    val downloadProgress: Float? = null,
+    val installStatusMessage: String? = null,
+    val installStatusIsError: Boolean = false,
+)
+
 /**
  * Тихое обновление с вшитого GitHub-репозитория:
  * 1) Проверяет свежий GitHub Release и предлагает скачать подписанный APK через браузер/загрузчик.
@@ -41,14 +57,26 @@ object GitHubUpdateManager {
 
     private const val PREFS_NAME = "dmb_updater_prefs"
     private const val KEY_DISMISSED_VERSION = "dismissed_version"
+    private const val KEY_AUTO_PROMPTED_VERSION = "auto_prompted_version"
     private const val KEY_ETAG_TRIVIA = "etag_trivia"
     private const val KEY_ETAG_QUOTES = "etag_quotes"
+    private const val KEY_LAST_SYNC_MILLIS = "last_sync_millis"
+    private const val KEY_CACHED_VERSION = "cached_update_version"
+    private const val KEY_CACHED_CHANGELOG = "cached_update_changelog"
+    private const val KEY_CACHED_DOWNLOAD_URL = "cached_update_download_url"
+    private const val KEY_CACHED_RELEASE_URL = "cached_update_release_url"
+    private const val KEY_CACHED_SIZE_BYTES = "cached_update_size_bytes"
 
     private const val CACHE_TRIVIA_FILE = "remote_trivia.json"
     private const val CACHE_QUOTES_FILE = "remote_quotes.json"
+    private const val UPDATES_SUBDIR = "updates"
 
     private const val CONNECT_TIMEOUT_MS = 6_000
-    private const val READ_TIMEOUT_MS = 8_000
+    private const val READ_TIMEOUT_MS = 12_000
+    private const val MAX_APK_BYTES = 120L * 1024L * 1024L
+
+    private val _silentUpdateState = MutableStateFlow(SilentUpdateState())
+    val silentUpdateState: StateFlow<SilentUpdateState> = _silentUpdateState.asStateFlow()
 
     private val repoSlug: String
         get() = BuildConfig.GITHUB_UPDATE_REPO.trim().trim('/')
@@ -61,7 +89,7 @@ object GitHubUpdateManager {
         return parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()
     }
 
-    /** Применяет локально закэшированные лёгкие JSON-обновления (работает офлайн). */
+    /** Применяет локально закэшированные лёгкие JSON-обновления и статус тихой проверки (работает офлайн). */
     fun loadCachedContent(context: Context) {
         runCatching {
             val triviaFile = File(context.filesDir, CACHE_TRIVIA_FILE)
@@ -77,6 +105,7 @@ object GitHubUpdateManager {
                 if (parsed.isNotEmpty()) DmbCalculator.setRemoteQuotes(parsed)
             }
         }
+        refreshSilentStateFromPrefs(context)
     }
 
     /** Скачивает только изменившиеся файлы контента (HTTP 304 Not Modified не расходует трафик). */
@@ -129,6 +158,36 @@ object GitHubUpdateManager {
         ) as? UpdateCheckResult.Available)?.info
     }
 
+    /** Полный тихий цикл фонового обновления: лёгкие JSON + проверка релиза + тихая предзагрузка APK. */
+    suspend fun runSilentCycle(
+        context: Context,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ): SilentUpdateState = withContext(Dispatchers.IO) {
+        syncLightweightContent(context)
+        val result = checkForAppUpdateDetailed(
+            context = context,
+            currentVersionName = currentVersionName,
+            ignoreDismissed = false,
+        )
+        val now = System.currentTimeMillis()
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putLong(KEY_LAST_SYNC_MILLIS, now).apply()
+        when (result) {
+            is UpdateCheckResult.Available -> {
+                saveCachedUpdate(context, result.info)
+                if (isApkAssetUrl(result.info.downloadUrl)) {
+                    downloadApkIfNeeded(context, result.info)
+                }
+            }
+            UpdateCheckResult.UpToDate -> {
+                clearCachedUpdate(context)
+                cleanupOldApks(context, keepFile = null)
+            }
+            is UpdateCheckResult.Error -> Unit
+        }
+        refreshSilentStateFromPrefs(context, currentVersionName)
+    }
+
     /** Подробная проверка обновлений для ручного запуска с понятным статусом результата. */
     suspend fun checkForAppUpdateDetailed(
         context: Context,
@@ -154,11 +213,21 @@ object GitHubUpdateManager {
                 if (body.isNullOrBlank()) {
                     return@withContext UpdateCheckResult.Error("Получен пустой ответ от GitHub.")
                 }
-                parseReleaseJson(
+                val parsed = parseReleaseJson(
                     body = body,
                     currentVersionName = currentVersionName,
                     dismissedVersion = dismissedVersion,
                 )
+                if (parsed is UpdateCheckResult.Available) {
+                    prefs.edit().putLong(KEY_LAST_SYNC_MILLIS, System.currentTimeMillis()).apply()
+                    saveCachedUpdate(context, parsed.info)
+                    refreshSilentStateFromPrefs(context, currentVersionName)
+                } else if (parsed is UpdateCheckResult.UpToDate) {
+                    prefs.edit().putLong(KEY_LAST_SYNC_MILLIS, System.currentTimeMillis()).apply()
+                    clearCachedUpdate(context)
+                    refreshSilentStateFromPrefs(context, currentVersionName)
+                }
+                parsed
             }
             HttpURLConnection.HTTP_NOT_FOUND -> {
                 UpdateCheckResult.Error("Опубликованных релизов на GitHub пока нет.")
@@ -232,6 +301,265 @@ object GitHubUpdateManager {
             .edit()
             .putString(KEY_DISMISSED_VERSION, versionName)
             .apply()
+        clearCachedUpdate(context)
+        refreshSilentStateFromPrefs(context)
+    }
+
+    internal fun saveCachedUpdate(context: Context, info: AppUpdateInfo) {
+        if (!isAllowedGitHubUrl(info.downloadUrl)) return
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CACHED_VERSION, info.versionName)
+            .putString(KEY_CACHED_CHANGELOG, info.changelog)
+            .putString(KEY_CACHED_DOWNLOAD_URL, info.downloadUrl)
+            .putString(KEY_CACHED_RELEASE_URL, info.releasePageUrl)
+            .putLong(KEY_CACHED_SIZE_BYTES, info.sizeBytes)
+            .apply()
+    }
+
+    internal fun clearCachedUpdate(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_CACHED_VERSION)
+            .remove(KEY_CACHED_CHANGELOG)
+            .remove(KEY_CACHED_DOWNLOAD_URL)
+            .remove(KEY_CACHED_RELEASE_URL)
+            .remove(KEY_CACHED_SIZE_BYTES)
+            .apply()
+    }
+
+    internal fun updatesDir(context: Context): File =
+        File(context.cacheDir, UPDATES_SUBDIR).apply { mkdirs() }
+
+    internal fun apkFileForVersion(context: Context, versionName: String): File {
+        val safeName = versionName.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "latest" }
+        return File(updatesDir(context), "dmb_timer_$safeName.apk")
+    }
+
+    internal fun isApkAssetUrl(url: String): Boolean {
+        return url.trim()
+            .substringBefore('?')
+            .substringBefore('#')
+            .lowercase(Locale.US)
+            .endsWith(".apk")
+    }
+
+    internal fun isCachedApkReady(context: Context, info: AppUpdateInfo): File? {
+        if (!isApkAssetUrl(info.downloadUrl)) return null
+        val file = apkFileForVersion(context, info.versionName)
+        if (!ApkInstaller.hasValidApkSignature(file)) return null
+        if (info.sizeBytes > 0L && file.length() != info.sizeBytes) return null
+        return file
+    }
+
+    internal fun cleanupOldApks(context: Context, keepFile: File?) {
+        runCatching {
+            val dir = updatesDir(context)
+            dir.listFiles()?.forEach { candidate ->
+                if (keepFile == null || candidate.absolutePath != keepFile.absolutePath) {
+                    candidate.delete()
+                }
+            }
+        }
+    }
+
+    suspend fun downloadApkIfNeeded(context: Context, info: AppUpdateInfo): File? =
+        withContext(Dispatchers.IO) {
+            if (!isApkAssetUrl(info.downloadUrl) || !isAllowedGitHubUrl(info.downloadUrl)) {
+                return@withContext null
+            }
+            val target = apkFileForVersion(context, info.versionName)
+            isCachedApkReady(context, info)?.let { ready ->
+                cleanupOldApks(context, ready)
+                return@withContext ready
+            }
+
+            val tmpFile = File(updatesDir(context), "${target.name}.tmp")
+            _silentUpdateState.update {
+                it.copy(
+                    isDownloading = true,
+                    downloadProgress = 0f,
+                    installStatusMessage = null,
+                    installStatusIsError = false,
+                )
+            }
+
+            val downloaded = runCatching {
+                var currentUrl = info.downloadUrl.trim()
+                var finalConn: HttpURLConnection? = null
+                for (hop in 0 until 5) {
+                    if (!isAllowedGitHubUrl(currentUrl)) return@runCatching false
+                    val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        requestMethod = "GET"
+                        connectTimeout = CONNECT_TIMEOUT_MS
+                        readTimeout = READ_TIMEOUT_MS
+                        setRequestProperty("User-Agent", "DmbTimerAndroid/${BuildConfig.VERSION_NAME}")
+                    }
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val location = conn.getHeaderField("Location")?.trim()
+                        conn.disconnect()
+                        if (location.isNullOrBlank()) return@runCatching false
+                        currentUrl = URL(URL(currentUrl), location).toString()
+                        continue
+                    }
+                    finalConn = conn
+                    break
+                }
+
+                val conn = finalConn ?: return@runCatching false
+                try {
+                    if (conn.responseCode !in 200..299) return@runCatching false
+                    val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: info.sizeBytes
+                    if (totalBytes > MAX_APK_BYTES) return@runCatching false
+
+                    conn.inputStream.use { input ->
+                        FileOutputStream(tmpFile).use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            var downloadedBytes = 0L
+                            var lastProgressUpdate = 0L
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                downloadedBytes += read
+                                if (downloadedBytes > MAX_APK_BYTES) return@runCatching false
+                                output.write(buf, 0, read)
+                                if (totalBytes > 0L && downloadedBytes - lastProgressUpdate >= 64 * 1024) {
+                                    lastProgressUpdate = downloadedBytes
+                                    val fraction = (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                    _silentUpdateState.update { it.copy(downloadProgress = fraction) }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!ApkInstaller.hasValidApkSignature(tmpFile)) {
+                        tmpFile.delete()
+                        return@runCatching false
+                    }
+                    if (target.exists()) target.delete()
+                    val moved = tmpFile.renameTo(target)
+                    if (!moved) {
+                        tmpFile.copyTo(target, overwrite = true)
+                        tmpFile.delete()
+                    }
+                    true
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrDefault(false)
+
+            if (!downloaded) {
+                tmpFile.delete()
+            } else {
+                cleanupOldApks(context, target)
+            }
+            _silentUpdateState.update {
+                it.copy(isDownloading = false, downloadProgress = null)
+            }
+            refreshSilentStateFromPrefs(context)
+            if (downloaded && target.exists()) target else null
+        }
+
+    suspend fun downloadAndInstallUpdate(
+        context: Context,
+        info: AppUpdateInfo,
+    ): ApkInstallLaunchResult {
+        if (!isApkAssetUrl(info.downloadUrl)) {
+            openUpdateUrl(context, info.downloadUrl)
+            return ApkInstallLaunchResult.Started
+        }
+        val apkFile = downloadApkIfNeeded(context, info)
+            ?: return ApkInstallLaunchResult.Error("Не удалось скачать APK обновления. Проверь интернет.")
+        val result = ApkInstaller.installApk(context, apkFile)
+        when (result) {
+            ApkInstallLaunchResult.Started -> {
+                _silentUpdateState.update {
+                    it.copy(
+                        installStatusMessage = "Подготовка установки…",
+                        installStatusIsError = false,
+                    )
+                }
+            }
+            ApkInstallLaunchResult.NeedsPermission -> {
+                _silentUpdateState.update {
+                    it.copy(
+                        installStatusMessage = "Разрешите установку обновлений из этого приложения",
+                        installStatusIsError = true,
+                    )
+                }
+            }
+            is ApkInstallLaunchResult.Error -> {
+                _silentUpdateState.update {
+                    it.copy(
+                        installStatusMessage = result.message,
+                        installStatusIsError = true,
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    internal fun shouldAutoPromptInstall(context: Context, versionName: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_AUTO_PROMPTED_VERSION, null) != versionName
+    }
+
+    internal fun markAutoPromptedInstall(context: Context, versionName: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_AUTO_PROMPTED_VERSION, versionName)
+            .apply()
+    }
+
+    internal fun onInstallStatusUpdate(status: Int, message: String) {
+        val isError = status != PackageInstaller.STATUS_SUCCESS &&
+            status != PackageInstaller.STATUS_PENDING_USER_ACTION
+        _silentUpdateState.update {
+            it.copy(
+                installStatusMessage = message,
+                installStatusIsError = isError,
+            )
+        }
+    }
+
+    internal fun refreshSilentStateFromPrefs(
+        context: Context,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ): SilentUpdateState {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastSync = prefs.getLong(KEY_LAST_SYNC_MILLIS, 0L)
+        val version = prefs.getString(KEY_CACHED_VERSION, null).orEmpty()
+        val downloadUrl = prefs.getString(KEY_CACHED_DOWNLOAD_URL, null).orEmpty()
+        val dismissed = prefs.getString(KEY_DISMISSED_VERSION, null)
+        val cached = if (
+            version.isNotBlank() &&
+            version != dismissed &&
+            isVersionNewer(candidate = version, current = currentVersionName) &&
+            isAllowedGitHubUrl(downloadUrl)
+        ) {
+            AppUpdateInfo(
+                versionName = version,
+                changelog = prefs.getString(KEY_CACHED_CHANGELOG, null).orEmpty(),
+                downloadUrl = downloadUrl,
+                releasePageUrl = prefs.getString(KEY_CACHED_RELEASE_URL, null).orEmpty(),
+                sizeBytes = prefs.getLong(KEY_CACHED_SIZE_BYTES, 0L),
+            )
+        } else {
+            if (version.isNotBlank()) clearCachedUpdate(context)
+            null
+        }
+        val readyFile = cached?.let { isCachedApkReady(context, it) }
+        val prev = _silentUpdateState.value
+        val state = prev.copy(
+            lastSyncMillis = lastSync,
+            cachedUpdate = cached,
+            downloadedApkPath = readyFile?.absolutePath,
+        )
+        _silentUpdateState.value = state
+        return state
     }
 
     /** Безопасно открывает проверенную HTTPS-ссылку GitHub в браузере / системном загрузчике. */
@@ -253,7 +581,9 @@ object GitHubUpdateManager {
             scheme == "https" && host in setOf(
                 "github.com",
                 "objects.githubusercontent.com",
+                "release-assets.githubusercontent.com",
                 "raw.githubusercontent.com",
+                "codeload.github.com",
             )
         }.getOrDefault(false)
     }

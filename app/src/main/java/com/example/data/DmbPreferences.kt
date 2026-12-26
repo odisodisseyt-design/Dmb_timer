@@ -67,6 +67,7 @@ data class DmbSettings(
     val checkInHistoryDays: Set<Long> = emptySet(),
     val vvnBestScore: Int = 0,
     val vvnTotalIntercepted: Int = 0,
+    val silentUpdatesEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
 )
 
@@ -92,6 +93,7 @@ class DmbPreferencesStore(private val context: Context) {
         val CHECK_IN_HISTORY_CSV = stringPreferencesKey("check_in_history_csv")
         val VVN_BEST_SCORE = intPreferencesKey("vvn_best_score")
         val VVN_TOTAL_INTERCEPTED = intPreferencesKey("vvn_total_intercepted")
+        val SILENT_UPDATES_ENABLED = booleanPreferencesKey("silent_updates_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
@@ -133,6 +135,7 @@ class DmbPreferencesStore(private val context: Context) {
                 .toSet(),
             vvnBestScore = prefs[Keys.VVN_BEST_SCORE] ?: 0,
             vvnTotalIntercepted = prefs[Keys.VVN_TOTAL_INTERCEPTED] ?: 0,
+            silentUpdatesEnabled = prefs[Keys.SILENT_UPDATES_ENABLED] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED]
                 ?: (prefs[Keys.START_DATE] != null || prefs[Keys.END_DATE] != null),
         )
@@ -197,6 +200,10 @@ class DmbPreferencesStore(private val context: Context) {
 
     suspend fun updateShowVvnGameCard(show: Boolean) {
         context.dmbDataStore.edit { prefs -> prefs[Keys.SHOW_VVN_GAME_CARD] = show }
+    }
+
+    suspend fun updateSilentUpdatesEnabled(enabled: Boolean) {
+        context.dmbDataStore.edit { prefs -> prefs[Keys.SILENT_UPDATES_ENABLED] = enabled }
     }
 
     suspend fun performDailyCheckIn(todayMillis: Long = System.currentTimeMillis()) {
