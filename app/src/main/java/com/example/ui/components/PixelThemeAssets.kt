@@ -31,19 +31,19 @@ enum class PixelAssetSlot(
 ) {
     // Навигация
     NAV_TIMER(R.drawable.px_nav_timer),
-    NAV_CALENDAR,
+    NAV_CALENDAR(R.drawable.px_nav_calendar),
     NAV_EVENTS(R.drawable.px_nav_events),
     NAV_PROFILE(R.drawable.px_nav_profile),
 
     // Карточки и действия
-    ACT_CHECKIN_FIRE,
+    ACT_CHECKIN_FIRE(R.drawable.px_act_checkin_fire),
     ACT_CHECKIN_DONE,
     ACT_GAMES_RADAR,
     ACT_SQUAD,
-    ACT_SHARE,
+    ACT_SHARE(R.drawable.px_act_share),
     ACT_PALETTE,
     ACT_SETTINGS,
-    ACT_ADD,
+    ACT_ADD(R.drawable.px_act_add),
 
     // Счётчики до гражданки
     COUNTER_BATH,

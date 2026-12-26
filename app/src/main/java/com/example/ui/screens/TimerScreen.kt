@@ -92,9 +92,11 @@ import com.example.ui.components.ActivitiesQuickRow
 import com.example.ui.components.ChronographGauge
 import com.example.ui.components.ComradeEditorSheet
 import com.example.ui.components.HomeboundTrack
+import com.example.ui.components.PixelAssetSlot
 import com.example.ui.components.PixelHeroSceneCard
 import com.example.ui.components.PixelRetroBar
 import com.example.ui.components.PixelRunnerTrack
+import com.example.ui.components.PixelThemeIcon
 import com.example.ui.components.SaluteBurstOverlay
 import com.example.ui.components.SquadRaceCard
 import com.example.ui.components.ThemePickerSheet
@@ -514,11 +516,12 @@ private fun HeroHeaderCard(
                             onClick = onShare,
                             modifier = Modifier.testTag("header_share_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Share,
+                            PixelThemeIcon(
+                                slot = PixelAssetSlot.ACT_SHARE,
+                                fallback = Icons.Rounded.Share,
                                 contentDescription = "Поделиться прогрессом",
                                 tint = Color(0xFFE7ECE5),
-                                modifier = Modifier.size(21.dp),
+                                size = 21.dp,
                             )
                         }
                     }
@@ -660,11 +663,12 @@ private fun VvnHeroHeaderCard(
                             onClick = onShare,
                             modifier = Modifier.testTag("vvn_header_share_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Share,
+                            PixelThemeIcon(
+                                slot = PixelAssetSlot.ACT_SHARE,
+                                fallback = Icons.Rounded.Share,
                                 contentDescription = "Поделиться прогрессом",
                                 tint = Color(0xFFE8F2FA),
-                                modifier = Modifier.size(21.dp),
+                                size = 21.dp,
                             )
                         }
                     }
@@ -1487,11 +1491,12 @@ private fun QuoteCard(
                 onClick = onShare,
                 modifier = Modifier.testTag("quote_share_button"),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
+                PixelThemeIcon(
+                    slot = PixelAssetSlot.ACT_SHARE,
+                    fallback = Icons.Rounded.Share,
                     contentDescription = "Поделиться цитатой",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp),
+                    size = if (ext.isPixelTheme) 22.dp else 19.dp,
                 )
             }
         }

@@ -83,6 +83,8 @@ import com.example.data.EVENT_CATEGORY_SERVICE
 import com.example.domain.DateUtils
 import com.example.domain.MilestoneItem
 import com.example.domain.MilestoneKind
+import com.example.ui.components.PixelAssetSlot
+import com.example.ui.components.PixelThemeIcon
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalDmbExtendedColors
 import com.example.viewmodel.DmbUiState
@@ -606,10 +608,11 @@ private fun EmptyMilestonesCard(onAddClick: () -> Unit) {
                 onClick = onAddClick,
                 modifier = Modifier.testTag("empty_add_event_button"),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
+                PixelThemeIcon(
+                    slot = PixelAssetSlot.ACT_ADD,
+                    fallback = Icons.Rounded.Add,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    size = if (LocalDmbExtendedColors.current.isPixelTheme) 20.dp else 18.dp,
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Добавить событие")

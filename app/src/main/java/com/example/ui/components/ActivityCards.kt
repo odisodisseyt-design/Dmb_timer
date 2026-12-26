@@ -144,11 +144,12 @@ private fun CompactCheckInTile(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = if (status.isCheckedInToday) Icons.Rounded.Check else Icons.Rounded.LocalFireDepartment,
+                    PixelThemeIcon(
+                        slot = if (status.isCheckedInToday) PixelAssetSlot.ACT_CHECKIN_DONE else PixelAssetSlot.ACT_CHECKIN_FIRE,
+                        fallback = if (status.isCheckedInToday) Icons.Rounded.Check else Icons.Rounded.LocalFireDepartment,
                         contentDescription = null,
                         tint = if (status.isCheckedInToday) ext.success else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
+                        size = if (isPixel) 24.dp else 18.dp,
                     )
                 }
 
@@ -215,11 +216,12 @@ private fun CompactVvnTile(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Radar,
+                PixelThemeIcon(
+                    slot = PixelAssetSlot.ACT_GAMES_RADAR,
+                    fallback = Icons.Rounded.Radar,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(18.dp),
+                    size = if (isPixel) 24.dp else 18.dp,
                 )
             }
 

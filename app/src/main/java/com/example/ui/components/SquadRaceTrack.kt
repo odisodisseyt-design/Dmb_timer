@@ -199,10 +199,11 @@ fun SquadRaceCard(
                         onClick = onAddComrade,
                         modifier = Modifier.testTag("add_comrade_button"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
+                        PixelThemeIcon(
+                            slot = PixelAssetSlot.ACT_ADD,
+                            fallback = Icons.Rounded.Add,
                             contentDescription = null,
-                            modifier = Modifier.size(17.dp),
+                            size = if (isPixel) 20.dp else 17.dp,
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(

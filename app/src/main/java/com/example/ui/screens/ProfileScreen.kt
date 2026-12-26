@@ -82,6 +82,8 @@ import com.example.BuildConfig
 import com.example.data.MilitaryRank
 import com.example.data.ServiceBranch
 import com.example.domain.DateUtils
+import com.example.ui.components.PixelAssetSlot
+import com.example.ui.components.PixelThemeIcon
 import com.example.ui.theme.AccentPalette
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalDmbExtendedColors
@@ -447,10 +449,11 @@ fun ProfileScreen(
                     .height(52.dp)
                     .testTag("profile_share_button"),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Share,
+                PixelThemeIcon(
+                    slot = PixelAssetSlot.ACT_SHARE,
+                    fallback = Icons.Rounded.Share,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                    size = if (LocalDmbExtendedColors.current.isPixelTheme) 22.dp else 18.dp,
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Поделиться статусом службы")

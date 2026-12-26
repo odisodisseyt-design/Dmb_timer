@@ -75,7 +75,7 @@ fun PixelHeroSceneCard(
     modifier: Modifier = Modifier,
 ) {
     val previewPainter = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_pixel_theme_scene)
+        painterResource(R.drawable.px_hero_sunset_banner)
     } else {
         null
     }
@@ -131,11 +131,11 @@ fun PixelHeroSceneCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1672f / 696f),
+                        .aspectRatio(1280f / 534f),
                 ) {
                     AsyncImage(
-                        model = R.drawable.img_pixel_theme_scene,
-                        contentDescription = "Пиксельная сцена: солдат бежит к знаку ДМБ Таймер на закате",
+                        model = R.drawable.px_hero_sunset_banner,
+                        contentDescription = "Пиксельный закат над горами, просёлочной дорогой и вышкой",
                         placeholder = previewPainter,
                         error = previewPainter,
                         contentScale = ContentScale.Crop,
@@ -196,11 +196,12 @@ fun PixelHeroSceneCard(
                                 onClick = onShare,
                                 modifier = Modifier.testTag("pixel_share_button"),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Share,
+                                PixelThemeIcon(
+                                    slot = PixelAssetSlot.ACT_SHARE,
+                                    fallback = Icons.Rounded.Share,
                                     contentDescription = "Поделиться прогрессом",
                                     tint = Color(0xFFF6F1E6),
-                                    modifier = Modifier.size(20.dp),
+                                    size = 22.dp,
                                 )
                             }
                         }
@@ -406,17 +407,18 @@ fun PixelRunnerTrack(
         0f
     }
     val soldierSheet = ImageBitmap.imageResource(id = R.drawable.soldier_sprinting_sheet)
+    val kppBarrier = ImageBitmap.imageResource(id = R.drawable.px_kpp_barrier)
     val dustPhase = (animPhase * 4f) % 1f
 
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp),
+                .height(70.dp),
         ) {
             val px = 2.6.dp.toPx()
             val groundY = size.height - px * 4f
-            val startX = 24.dp.toPx()
+            val startX = 28.dp.toPx()
             val endX = size.width - 28.dp.toPx()
             val runnerX = startX + clamped * (endX - startX).coerceAtLeast(1f)
 
@@ -437,6 +439,15 @@ fun PixelRunnerTrack(
                 color = PixelSunsetAmber.copy(alpha = 0.45f),
                 topLeft = Offset(runnerX, groundY),
                 size = Size((size.width - runnerX).coerceAtLeast(0f), px * 1.2f),
+            )
+
+            // Pixel KPP checkpoint barrier on left ("КПП")
+            drawKppBarrier(
+                barrier = kppBarrier,
+                anchorLeftX = 3.dp.toPx(),
+                groundY = groundY,
+                isOpen = clamped > 0.01f,
+                targetHeightDp = 22.dp,
             )
 
             // Pixel goal sign post on right ("ДМБ")

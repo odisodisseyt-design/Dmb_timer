@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -73,6 +74,14 @@ val WWII_SOLDIER_SPEC = SpriteSheetSpec(
     cycleMs = 1600, // Matches original GIF: 8 frames * 200ms
 )
 
+val STEAM_LOCOMOTIVE_SPEC = SpriteSheetSpec(
+    frameCount = 15,
+    frameWidth = 122,
+    frameHeight = 96,
+    anchorXFraction = 0.55f,
+    cycleMs = 1500, // 15 frames * 100ms smooth wheel & smoke cycle
+)
+
 fun DrawScope.drawSpriteSheetFrame(
     sheet: ImageBitmap,
     spec: SpriteSheetSpec,
@@ -81,6 +90,7 @@ fun DrawScope.drawSpriteSheetFrame(
     localPhase: Float,
     targetHeightDp: Dp = 44.dp,
     alpha: Float = 1f,
+    filterQuality: FilterQuality = FilterQuality.None,
 ) {
     val wrappedPhase = ((localPhase % 1f) + 1f) % 1f
     val frameIndex = (wrappedPhase * spec.frameCount)
@@ -100,7 +110,7 @@ fun DrawScope.drawSpriteSheetFrame(
         dstOffset = IntOffset(dstLeft, dstTop),
         dstSize = IntSize(dstW, dstH),
         alpha = alpha,
-        filterQuality = FilterQuality.None,
+        filterQuality = filterQuality,
     )
 }
 
@@ -120,6 +130,49 @@ fun DrawScope.drawSprintingSoldierFrame(
     targetHeightDp = targetHeightDp,
     alpha = alpha,
 )
+
+fun DrawScope.drawKppBarrier(
+    barrier: ImageBitmap,
+    anchorLeftX: Float,
+    groundY: Float,
+    isOpen: Boolean,
+    targetHeightDp: Dp = 22.dp,
+) {
+    val dstH = targetHeightDp.toPx().roundToInt().coerceAtLeast(1)
+    val scale = dstH / 27f
+    val postDstW = (16f * scale).roundToInt().coerceAtLeast(1)
+    val postLeft = anchorLeftX.roundToInt()
+    val postTop = (groundY - dstH).roundToInt()
+
+    // Olive checkpoint post flush on groundY
+    drawImage(
+        image = barrier,
+        srcOffset = IntOffset(0, 0),
+        srcSize = IntSize(16, 27),
+        dstOffset = IntOffset(postLeft, postTop),
+        dstSize = IntSize(postDstW, dstH),
+        filterQuality = FilterQuality.None,
+    )
+
+    // Striped red-and-cream barrier arm hinged at post bracket
+    val armLeft = (postLeft + 15f * scale).roundToInt()
+    val armTop = (postTop + 10f * scale).roundToInt()
+    val armDstW = (94f * scale).roundToInt().coerceAtLeast(1)
+    val armDstH = (7f * scale).roundToInt().coerceAtLeast(1)
+    val pivot = Offset(postLeft + 15.5f * scale, postTop + 13.5f * scale)
+    val armAngle = if (isOpen) -26f else 0f
+
+    rotate(degrees = armAngle, pivot = pivot) {
+        drawImage(
+            image = barrier,
+            srcOffset = IntOffset(15, 10),
+            srcSize = IntSize(94, 7),
+            dstOffset = IntOffset(armLeft, armTop),
+            dstSize = IntSize(armDstW, armDstH),
+            filterQuality = FilterQuality.None,
+        )
+    }
+}
 
 fun DrawScope.drawWarriorSprite(
     era: WarriorEra,
