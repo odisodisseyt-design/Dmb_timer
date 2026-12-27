@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.VideogameAsset
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -44,7 +44,7 @@ import com.example.ui.theme.PixelBezelOuter
 import com.example.viewmodel.CheckInStatus
 
 /**
- * Компактная строка быстрых необязательных активностей (чек-ин и мини-игра Пост ВВН),
+ * Компактная строка быстрых необязательных активностей (чек-ин и раздел «Мини-игры»),
  * чтобы не перегружать вертикальный поток главного экрана.
  * Видимость каждой карточки управляется переключателями в разделе «Профиль».
  */
@@ -218,7 +218,7 @@ private fun CompactVvnTile(
             ) {
                 PixelThemeIcon(
                     slot = PixelAssetSlot.ACT_GAMES_RADAR,
-                    fallback = Icons.Rounded.Radar,
+                    fallback = Icons.Rounded.VideogameAsset,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
                     size = if (isPixel) 24.dp else 18.dp,
@@ -226,15 +226,17 @@ private fun CompactVvnTile(
             }
 
             Column(modifier = Modifier.weight(1f)) {
+                val gamesCount = MiniGameKind.entries.size.toLong()
+                val gamesWord = DateUtils.pluralRu(gamesCount, "игра", "игры", "игр")
                 Text(
-                    text = "Пост ВВН",
+                    text = "Мини-игры",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (bestScore > 0) "Рекорд: $bestScore" else "Ловить БПЛА",
+                    text = if (bestScore > 0) "$gamesCount $gamesWord · рек. $bestScore" else "$gamesCount офлайн-$gamesWord",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 10.sp,

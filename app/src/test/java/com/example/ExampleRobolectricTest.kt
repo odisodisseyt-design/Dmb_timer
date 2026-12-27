@@ -137,4 +137,39 @@ class ExampleRobolectricTest {
     prefs.edit().putLong("last_sync_millis", now + 60_000L).apply()
     assertTrue(GitHubUpdateManager.shouldRunAutoSync(context, nowMillis = now, minIntervalMillis = interval))
   }
+
+  @Test
+  fun `release notes trigger once per version and parse github changelog`() {
+    assertTrue(!com.example.domain.ReleaseNotes.shouldShowWhatsNew(onboardingCompleted = false, lastSeenVersionCode = 0, currentVersionCode = 1))
+    assertTrue(com.example.domain.ReleaseNotes.shouldShowWhatsNew(onboardingCompleted = true, lastSeenVersionCode = 0, currentVersionCode = 1))
+    assertTrue(!com.example.domain.ReleaseNotes.shouldShowWhatsNew(onboardingCompleted = true, lastSeenVersionCode = 1, currentVersionCode = 1))
+    assertTrue(com.example.domain.ReleaseNotes.shouldShowWhatsNew(onboardingCompleted = true, lastSeenVersionCode = 1, currentVersionCode = 2))
+
+    val parsed = com.example.domain.ReleaseNotes.resolveForCurrentVersion(
+      versionCode = 2,
+      versionName = "1.1",
+      githubChangelog = "- Улучшена стабильность сети\n- Добавлена новая мини-игра\n- Обновлена тема Рыцари",
+    )
+    assertEquals(3, parsed.highlights.size)
+    assertEquals(com.example.domain.ReleaseChangeKind.STABILITY, parsed.highlights[0].kind)
+    assertEquals(com.example.domain.ReleaseChangeKind.GAME, parsed.highlights[1].kind)
+    assertEquals(com.example.domain.ReleaseChangeKind.THEME, parsed.highlights[2].kind)
+
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    GitHubUpdateManager.saveCachedUpdate(
+      context,
+      com.example.data.AppUpdateInfo(
+        versionName = "2.5.0",
+        changelog = "- Новые темы и стабильность",
+        downloadUrl = "https://github.com/odisodisseyt-design/Dmb_timer/releases/tag/v2.5.0",
+        releasePageUrl = "https://github.com/odisodisseyt-design/Dmb_timer/releases/tag/v2.5.0",
+        sizeBytes = 1024L,
+      ),
+    )
+    GitHubUpdateManager.clearCachedUpdate(context)
+    assertEquals(
+      "- Новые темы и стабильность",
+      GitHubUpdateManager.getSavedChangelogForVersion(context, "v2.5.0"),
+    )
+  }
 }

@@ -69,6 +69,10 @@ class DmbRepository(
         preferencesStore.updateSilentUpdatesEnabled(enabled)
     }
 
+    suspend fun updateLastSeenVersionCode(versionCode: Int) {
+        preferencesStore.updateLastSeenVersionCode(versionCode)
+    }
+
     suspend fun performDailyCheckIn() {
         preferencesStore.performDailyCheckIn()
     }

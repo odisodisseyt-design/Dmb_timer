@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.BuildConfig
 import com.example.domain.DateUtils
 import com.example.ui.theme.AccentPalette
 import com.example.ui.theme.ThemeMode
@@ -68,6 +69,7 @@ data class DmbSettings(
     val vvnBestScore: Int = 0,
     val vvnTotalIntercepted: Int = 0,
     val silentUpdatesEnabled: Boolean = true,
+    val lastSeenVersionCode: Int = 0,
     val onboardingCompleted: Boolean = false,
 )
 
@@ -94,6 +96,7 @@ class DmbPreferencesStore(private val context: Context) {
         val VVN_BEST_SCORE = intPreferencesKey("vvn_best_score")
         val VVN_TOTAL_INTERCEPTED = intPreferencesKey("vvn_total_intercepted")
         val SILENT_UPDATES_ENABLED = booleanPreferencesKey("silent_updates_enabled")
+        val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
@@ -136,6 +139,7 @@ class DmbPreferencesStore(private val context: Context) {
             vvnBestScore = prefs[Keys.VVN_BEST_SCORE] ?: 0,
             vvnTotalIntercepted = prefs[Keys.VVN_TOTAL_INTERCEPTED] ?: 0,
             silentUpdatesEnabled = prefs[Keys.SILENT_UPDATES_ENABLED] ?: true,
+            lastSeenVersionCode = prefs[Keys.LAST_SEEN_VERSION_CODE] ?: 0,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED]
                 ?: (prefs[Keys.START_DATE] != null || prefs[Keys.END_DATE] != null),
         )
@@ -153,6 +157,7 @@ class DmbPreferencesStore(private val context: Context) {
             prefs[Keys.START_DATE] = DateUtils.startOfLocalDay(startMillis)
             prefs[Keys.END_DATE] = DateUtils.startOfLocalDay(endMillis)
             prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs[Keys.LAST_SEEN_VERSION_CODE] = BuildConfig.VERSION_CODE
         }
     }
 
@@ -204,6 +209,10 @@ class DmbPreferencesStore(private val context: Context) {
 
     suspend fun updateSilentUpdatesEnabled(enabled: Boolean) {
         context.dmbDataStore.edit { prefs -> prefs[Keys.SILENT_UPDATES_ENABLED] = enabled }
+    }
+
+    suspend fun updateLastSeenVersionCode(versionCode: Int) {
+        context.dmbDataStore.edit { prefs -> prefs[Keys.LAST_SEEN_VERSION_CODE] = versionCode }
     }
 
     suspend fun performDailyCheckIn(todayMillis: Long = System.currentTimeMillis()) {

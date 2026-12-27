@@ -115,6 +115,7 @@ fun ProfileScreen(
     onOpenSilentUpdate: (AppUpdateInfo) -> Unit,
     onDismissSilentUpdate: (AppUpdateInfo) -> Unit,
     onCheckForUpdates: () -> Unit,
+    onOpenWhatsNew: () -> Unit,
     isCheckingUpdate: Boolean,
     updateStatusMessage: String?,
     updateStatusIsError: Boolean,
@@ -360,8 +361,8 @@ fun ProfileScreen(
                     )
 
                     SwitchSettingRow(
-                        title = "Мини-игры Пост ВВН",
-                        subtitle = "Выбор смен: «Перехват БПЛА» и «Ночная вахта»",
+                        title = "Мини-игры",
+                        subtitle = "Карточка раздела со встроенными офлайн-играми на главном экране",
                         checked = settings.showVvnGameCard,
                         onCheckedChange = onUpdateShowVvnGameCard,
                         testTag = "toggle_show_vvn_game",
@@ -548,6 +549,15 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Проверить обновления")
                         }
+                    }
+
+                    TextButton(
+                        onClick = onOpenWhatsNew,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("open_whats_new_button"),
+                    ) {
+                        Text("Что нового в v${BuildConfig.VERSION_NAME}")
                     }
                 }
             }

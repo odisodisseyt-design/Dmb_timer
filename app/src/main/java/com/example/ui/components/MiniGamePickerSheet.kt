@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.domain.DateUtils
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalDmbExtendedColors
 import com.example.ui.theme.PixelBezelOuter
@@ -68,13 +69,15 @@ fun MiniGamePickerSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val gamesCount = MiniGameKind.entries.size.toLong()
+                val gamesWord = DateUtils.pluralRu(gamesCount, "игра", "игры", "игр")
                 Text(
-                    text = "Выбор смены",
+                    text = "Мини-игры",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Две офлайн-игры на наблюдательном посту",
+                    text = "Доступно: $gamesCount офлайн-$gamesWord · скоро добавим ещё",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -83,7 +86,7 @@ fun MiniGamePickerSheet(
             MiniGameOptionCard(
                 icon = Icons.Rounded.Radar,
                 title = "Пост ВВН · Перехват БПЛА",
-                subtitle = "16-бит аркада, глушилки и усиление сигнала",
+                subtitle = "16-бит аркада с ружьём, глушилки и усиление сигнала",
                 badge = if (vvnBestScore > 0) "Рекорд: $vvnBestScore" else "Офлайн",
                 onClick = { onSelectGame(MiniGameKind.POST_VVN) },
                 testTag = "pick_game_post_vvn",

@@ -68,6 +68,8 @@ object GitHubUpdateManager {
     private const val KEY_CACHED_DOWNLOAD_URL = "cached_update_download_url"
     private const val KEY_CACHED_RELEASE_URL = "cached_update_release_url"
     private const val KEY_CACHED_SIZE_BYTES = "cached_update_size_bytes"
+    private const val KEY_LAST_CHANGELOG_VERSION = "last_changelog_version"
+    private const val KEY_LAST_CHANGELOG_TEXT = "last_changelog_text"
 
     private const val CACHE_TRIVIA_FILE = "remote_trivia.json"
     private const val CACHE_QUOTES_FILE = "remote_quotes.json"
@@ -324,14 +326,31 @@ object GitHubUpdateManager {
 
     internal fun saveCachedUpdate(context: Context, info: AppUpdateInfo) {
         if (!isAllowedGitHubUrl(info.downloadUrl)) return
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_CACHED_VERSION, info.versionName)
             .putString(KEY_CACHED_CHANGELOG, info.changelog)
             .putString(KEY_CACHED_DOWNLOAD_URL, info.downloadUrl)
             .putString(KEY_CACHED_RELEASE_URL, info.releasePageUrl)
             .putLong(KEY_CACHED_SIZE_BYTES, info.sizeBytes)
-            .apply()
+        if (info.changelog.isNotBlank()) {
+            editor
+                .putString(KEY_LAST_CHANGELOG_VERSION, info.versionName)
+                .putString(KEY_LAST_CHANGELOG_TEXT, info.changelog)
+        }
+        editor.apply()
+    }
+
+    fun getSavedChangelogForVersion(context: Context, versionName: String): String? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedVersion = prefs.getString(KEY_LAST_CHANGELOG_VERSION, null)?.trim()
+            ?.removePrefix("v")?.removePrefix("V")
+        val targetVersion = versionName.trim().removePrefix("v").removePrefix("V")
+        return if (savedVersion == targetVersion) {
+            prefs.getString(KEY_LAST_CHANGELOG_TEXT, null)?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
     }
 
     internal fun clearCachedUpdate(context: Context) {

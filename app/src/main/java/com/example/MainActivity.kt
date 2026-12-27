@@ -66,6 +66,7 @@ import com.example.data.DmbRepository
 import com.example.data.GitHubUpdateManager
 import com.example.data.SilentUpdateScheduler
 import com.example.data.UpdateCheckResult
+import com.example.domain.ReleaseNotes
 import com.example.ui.components.ASSET_DIR_NIGHT_WATCH
 import com.example.ui.components.ASSET_DIR_POST_VVN
 import com.example.ui.components.MiniGameKind
@@ -74,6 +75,7 @@ import com.example.ui.components.PillowfortWebGameHost
 import com.example.ui.components.PixelAssetSlot
 import com.example.ui.components.PixelThemeIcon
 import com.example.ui.components.UpdateAvailableDialog
+import com.example.ui.components.WhatsNewDialog
 import com.example.ui.components.hasBundledPillowfortGame
 import com.example.ui.screens.CalendarScreen
 import com.example.ui.screens.EventsScreen
@@ -152,6 +154,7 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
     var editingEvent by remember { mutableStateOf<DmbEventEntity?>(null) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var showGamePickerSheet by remember { mutableStateOf(false) }
+    var showWhatsNewDialog by remember { mutableStateOf(false) }
     var activeMiniGame by rememberSaveable { mutableStateOf<MiniGameKind?>(null) }
     val coroutineScope = rememberCoroutineScope()
     var isCheckingUpdate by remember { mutableStateOf(false) }
@@ -231,6 +234,34 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
             onLater = {
                 GitHubUpdateManager.dismissVersion(context.applicationContext, info.versionName)
                 availableUpdate = null
+            },
+        )
+    }
+
+    val shouldAutoShowWhatsNew = ReleaseNotes.shouldShowWhatsNew(
+        onboardingCompleted = uiState.settings.onboardingCompleted,
+        lastSeenVersionCode = uiState.settings.lastSeenVersionCode,
+        currentVersionCode = BuildConfig.VERSION_CODE,
+    )
+    if (availableUpdate == null && (showWhatsNewDialog || shouldAutoShowWhatsNew)) {
+        val releaseEntry = remember(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME, silentUpdateState.lastSyncMillis) {
+            val savedChangelog = GitHubUpdateManager.getSavedChangelogForVersion(
+                context = context.applicationContext,
+                versionName = BuildConfig.VERSION_NAME,
+            )
+            ReleaseNotes.resolveForCurrentVersion(
+                versionCode = BuildConfig.VERSION_CODE,
+                versionName = BuildConfig.VERSION_NAME,
+                githubChangelog = savedChangelog,
+            )
+        }
+        WhatsNewDialog(
+            entry = releaseEntry,
+            onDismiss = {
+                showWhatsNewDialog = false
+                if (shouldAutoShowWhatsNew) {
+                    viewModel.markWhatsNewSeen(BuildConfig.VERSION_CODE)
+                }
             },
         )
     }
@@ -458,6 +489,7 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
                                     }
                                 }
                             },
+                            onOpenWhatsNew = { showWhatsNewDialog = true },
                             isCheckingUpdate = isCheckingUpdate,
                             updateStatusMessage = updateStatusMessage,
                             updateStatusIsError = updateStatusIsError,

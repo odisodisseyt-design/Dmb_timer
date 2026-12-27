@@ -415,6 +415,12 @@ class DmbViewModel(private val repository: DmbRepository) : ViewModel() {
         }
     }
 
+    fun markWhatsNewSeen(versionCode: Int) {
+        viewModelScope.launch {
+            repository.updateLastSeenVersionCode(versionCode)
+        }
+    }
+
     fun performDailyCheckIn() {
         viewModelScope.launch {
             repository.performDailyCheckIn()
