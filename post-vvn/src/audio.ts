@@ -137,8 +137,15 @@ export class SoundSystem {
     }
   }
 
+  public playShotgunShot(): void {
+    // Crisp 16-bit shotgun report: punchy low thump + filtered noise crack
+    this.playTone(155, 48, 0.095, 'triangle', 0.24);
+    this.playNoise(0.11, 0.22, 650, 0);
+    this.playNoise(0.055, 0.12, 2200, 0.008);
+  }
+
   public playMissTap(): void {
-    this.playTone(210, 140, 0.05, 'triangle', 0.12);
+    this.playTone(210, 140, 0.05, 'triangle', 0.09);
   }
 
   public playEscape(): void {

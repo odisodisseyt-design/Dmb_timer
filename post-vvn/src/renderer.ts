@@ -10,9 +10,15 @@ export interface LoadedAssets {
 const BEACON_X = 242;
 const BEACON_Y = 81;
 
-const OBSERVER_CELL_SIZE = 80;
-const OBSERVER_DRAW_X = 95;
-const OBSERVER_DRAW_Y = 400;
+const OBSERVER_CELL_SIZE = 100;
+const OBSERVER_DRAW_X = 85;
+const OBSERVER_DRAW_Y = 380;
+
+const MUZZLE_OFFSETS: Record<0 | 1 | 2, { x: number; y: number; dirX: number; dirY: number }> = {
+  0: { x: 6, y: 20, dirX: -0.78, dirY: -0.62 },
+  1: { x: 91, y: 5, dirX: 0.56, dirY: -0.83 },
+  2: { x: 95, y: 21, dirX: 0.78, dirY: -0.62 },
+};
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -532,33 +538,99 @@ export class PixelRenderer {
 
   private drawObserver(ctx: CanvasRenderingContext2D, game: PostVvnGame): void {
     const breatheY = Math.sin(game.elapsed * 2.2) > 0.65 ? 1 : 0;
+    const muzzle = MUZZLE_OFFSETS[game.observerPose];
+
+    // Crisp integer-pixel recoil kickback opposite to barrel axis
+    let recoilX = 0;
+    let recoilY = 0;
+    if (game.recoilTimer > 0) {
+      const rp = game.recoilTimer / 0.16;
+      const kickMag = rp > 0.6 ? 3 : rp > 0.25 ? 2 : 1;
+      recoilX = Math.round(-muzzle.dirX * kickMag * 0.65);
+      recoilY = Math.round(-muzzle.dirY * kickMag);
+    }
+
+    const drawX = OBSERVER_DRAW_X + recoilX;
+    const drawY = OBSERVER_DRAW_Y + breatheY + recoilY;
     const sx = game.observerPose * OBSERVER_CELL_SIZE;
+
     ctx.drawImage(
       this.assets.observer,
       sx,
       0,
       OBSERVER_CELL_SIZE,
       OBSERVER_CELL_SIZE,
-      OBSERVER_DRAW_X,
-      OBSERVER_DRAW_Y + breatheY,
+      drawX,
+      drawY,
       OBSERVER_CELL_SIZE,
       OBSERVER_CELL_SIZE,
     );
 
-    // Subtle binocular lens cyan glint when tracking a tap
-    if (game.observerGlintTimer > 0) {
-      const gx =
-        game.observerPose === 0
-          ? OBSERVER_DRAW_X + 26
-          : game.observerPose === 2
-            ? OBSERVER_DRAW_X + 52
-            : OBSERVER_DRAW_X + 39;
-      const gy = OBSERVER_DRAW_Y + 12 + breatheY;
-      ctx.fillStyle = '#7EC8E3';
-      ctx.fillRect(gx - 2, gy, 5, 1);
-      ctx.fillRect(gx, gy - 2, 1, 5);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(gx, gy, 1, 1);
+    // Quick 16-bit pixel muzzle flash & brief tracer toward tap point
+    if (game.muzzleFlashTimer > 0) {
+      const mx = drawX + muzzle.x;
+      const my = drawY + muzzle.y;
+      const dx = muzzle.dirX;
+      const dy = muzzle.dirY;
+      // Perpendicular unit vector for flash width
+      const px = -dy;
+      const py = dx;
+
+      if (game.muzzleFlashTimer > 0.055) {
+        // Brief crisp pixel shot streak from muzzle toward tap point
+        const tx = game.shotTargetX - mx;
+        const ty = game.shotTargetY - my;
+        const dist = Math.hypot(tx, ty);
+        if (dist > 14) {
+          const ux = tx / dist;
+          const uy = ty / dist;
+          const maxStep = Math.min(dist - 6, 86);
+          ctx.fillStyle = '#FFE27A';
+          for (let s = 12; s < maxStep; s += 11) {
+            ctx.globalAlpha = Math.max(0.2, 0.72 - (s / maxStep) * 0.55);
+            ctx.fillRect(Math.round(mx + ux * s), Math.round(my + uy * s), 1, 1);
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Peak stage: directional flame plume + cross spikes + white-hot core
+        // Outer orange bloom along barrel direction
+        ctx.fillStyle = '#FF7B33';
+        for (let step = 1; step <= 8; step++) {
+          const fx = Math.round(mx + dx * step);
+          const fy = Math.round(my + dy * step);
+          const spread = step <= 3 ? 2 : step <= 6 ? 1 : 0;
+          ctx.fillRect(fx - spread, fy - spread, spread * 2 + 1, spread * 2 + 1);
+        }
+        // Side flare spikes perpendicular to barrel
+        ctx.fillStyle = '#FFE27A';
+        for (let side = -4; side <= 4; side++) {
+          const sxp = Math.round(mx + dx * 2 + px * side);
+          const syp = Math.round(my + dy * 2 + py * side);
+          ctx.fillRect(sxp, syp, 1, 1);
+        }
+        // Bright yellow mid flame
+        for (let step = 0; step <= 5; step++) {
+          const fx = Math.round(mx + dx * step);
+          const fy = Math.round(my + dy * step);
+          const sz = step <= 2 ? 3 : 2;
+          const off = Math.floor(sz / 2);
+          ctx.fillRect(fx - off, fy - off, sz, sz);
+        }
+        // Pure white-hot muzzle core
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(mx - 1, my - 1, 3, 3);
+        ctx.fillRect(Math.round(mx + dx * 2), Math.round(my + dy * 2), 2, 2);
+      } else {
+        // Decay stage: smaller amber spark burst + 2 hot embers flying out
+        ctx.fillStyle = '#FF7B33';
+        ctx.fillRect(mx - 2, my, 5, 1);
+        ctx.fillRect(mx, my - 2, 1, 5);
+        ctx.fillStyle = '#FFE27A';
+        ctx.fillRect(mx - 1, my - 1, 3, 3);
+        ctx.fillRect(Math.round(mx + dx * 6 + px * 2), Math.round(my + dy * 6 + py * 2), 1, 1);
+        ctx.fillRect(Math.round(mx + dx * 7 - px * 2), Math.round(my + dy * 7 - py * 2), 1, 1);
+      }
     }
   }
 

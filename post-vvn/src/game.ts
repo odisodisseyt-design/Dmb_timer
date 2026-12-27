@@ -106,6 +106,10 @@ export class PostVvnGame {
   public observerPose: ObserverPose = 1;
   public observerHoldTimer = 0;
   public observerGlintTimer = 0;
+  public muzzleFlashTimer = 0;
+  public recoilTimer = 0;
+  public shotTargetX = VIRTUAL_W * 0.5;
+  public shotTargetY = 140;
   public lookX = VIRTUAL_W * 0.5;
   public lookY = 140;
 
@@ -210,6 +214,8 @@ export class PostVvnGame {
     this.observerPose = 1;
     this.observerHoldTimer = 0;
     this.observerGlintTimer = 0;
+    this.muzzleFlashTimer = 0;
+    this.recoilTimer = 0;
 
     this.drones = [];
     this.particles = [];
@@ -228,6 +234,10 @@ export class PostVvnGame {
     this.endReason = null;
     this.boostTimeLeft = 0;
     this.damageFlashTimer = 0;
+    this.muzzleFlashTimer = 0;
+    this.recoilTimer = 0;
+    this.observerPose = 1;
+    this.observerHoldTimer = 0;
     this.particles = [];
     this.rings = [];
     this.floatingTexts = [];
@@ -306,15 +316,54 @@ export class PostVvnGame {
   private aimObserver(x: number, y: number): void {
     this.lookX = x;
     this.lookY = y;
-    if (x < VIRTUAL_W * 0.36) {
+    this.shotTargetX = x;
+    this.shotTargetY = y;
+    if (x < VIRTUAL_W * 0.38) {
       this.observerPose = 0;
-    } else if (x > VIRTUAL_W * 0.64) {
+    } else if (x > VIRTUAL_W * 0.62) {
       this.observerPose = 2;
     } else {
       this.observerPose = 1;
     }
-    this.observerHoldTimer = 0.65;
+    this.observerHoldTimer = 0.55;
     this.observerGlintTimer = 0.22;
+    this.muzzleFlashTimer = 0.11;
+    this.recoilTimer = 0.16;
+    this.sound.playShotgunShot();
+
+    // Subtle crisp pixel gunsmoke wisps drifting from the MP-153 muzzle tip
+    const muzzleOffsets: Record<ObserverPose, [number, number, number, number]> = {
+      0: [85 + 6, 380 + 20, -0.78, -0.62],
+      1: [85 + 91, 380 + 5, 0.56, -0.83],
+      2: [85 + 95, 380 + 21, 0.78, -0.62],
+    };
+    const [mx, my, dirX, dirY] = muzzleOffsets[this.observerPose];
+    for (let i = 0; i < 3; i++) {
+      const speed = 14 + i * 7 + Math.random() * 8;
+      const spread = (Math.random() - 0.5) * 0.45;
+      const vx = (dirX + spread) * speed;
+      const vy = (dirY + spread * 0.5) * speed - 6;
+      const maxLife = 0.28 + Math.random() * 0.16;
+      this.particles.push({
+        kind: 'smoke',
+        x: mx + dirX * 3,
+        y: my + dirY * 3,
+        prevX: mx,
+        prevY: my,
+        vx,
+        vy,
+        gravity: -14,
+        drag: 0.91,
+        size: 2,
+        endSize: 5,
+        color: '#E6EEF5',
+        colorMid: '#8FA4B8',
+        colorEnd: '#3B5168',
+        life: maxLife,
+        maxLife,
+        seed: Math.random(),
+      });
+    }
   }
 
   private onInterceptDrone(drone: Drone): void {
@@ -653,6 +702,12 @@ export class PostVvnGame {
     }
     if (this.observerGlintTimer > 0) {
       this.observerGlintTimer = Math.max(0, this.observerGlintTimer - clampedDt);
+    }
+    if (this.muzzleFlashTimer > 0) {
+      this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - clampedDt);
+    }
+    if (this.recoilTimer > 0) {
+      this.recoilTimer = Math.max(0, this.recoilTimer - clampedDt);
     }
 
     // Observer idle scan or hold timer
