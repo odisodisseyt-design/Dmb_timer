@@ -571,8 +571,16 @@ private fun SelectedDayDetailCard(
         ArmyNumberTrivia.badgesForDay(dayMillis, startMillis, endMillis, todayMillis)
     }
 
-    var noteDraft by remember(dayMillis, savedNote) { mutableStateOf(savedNote) }
+    var lastLoadedSavedNote by remember(dayMillis) { mutableStateOf(savedNote) }
+    var noteDraft by remember(dayMillis) { mutableStateOf(savedNote) }
     var justSaved by remember(dayMillis) { mutableStateOf(false) }
+
+    LaunchedEffect(dayMillis, savedNote) {
+        if (noteDraft.trim() == lastLoadedSavedNote.trim()) {
+            noteDraft = savedNote
+        }
+        lastLoadedSavedNote = savedNote
+    }
 
     LaunchedEffect(justSaved) {
         if (justSaved) {

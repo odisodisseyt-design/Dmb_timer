@@ -92,4 +92,49 @@ class ExampleRobolectricTest {
     badFile.delete()
     validFile.delete()
   }
+
+  @Test
+  fun `dismissVersion removes cached apk files from updates directory`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val apkFile = GitHubUpdateManager.apkFileForVersion(context, "98.0.0")
+    apkFile.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x01))
+    assertTrue(apkFile.exists())
+
+    GitHubUpdateManager.dismissVersion(context, "98.0.0")
+    assertTrue(!apkFile.exists())
+  }
+
+  @Test
+  fun `isDownloadedApkValid rejects truncated or mismatched apk files`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val apkFile = java.io.File(context.cacheDir, "size_check.apk")
+    apkFile.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x05, 0x06))
+
+    assertTrue(!GitHubUpdateManager.isDownloadedApkValid(apkFile, expectedSizeBytes = 100L))
+    assertTrue(GitHubUpdateManager.isDownloadedApkValid(apkFile, expectedSizeBytes = 6L))
+    assertTrue(GitHubUpdateManager.isDownloadedApkValid(apkFile, expectedSizeBytes = 0L))
+
+    apkFile.delete()
+  }
+
+  @Test
+  fun `shouldRunAutoSync respects cooldown and handles clock rollback`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = context.getSharedPreferences("dmb_updater_prefs", Context.MODE_PRIVATE)
+    val now = 1_000_000_000L
+    val interval = 6L * 60L * 60L * 1000L
+
+    prefs.edit().remove("last_sync_millis").apply()
+    assertTrue(GitHubUpdateManager.shouldRunAutoSync(context, nowMillis = now, minIntervalMillis = interval))
+
+    prefs.edit().putLong("last_sync_millis", now - 10_000L).apply()
+    assertTrue(!GitHubUpdateManager.shouldRunAutoSync(context, nowMillis = now, minIntervalMillis = interval))
+
+    prefs.edit().putLong("last_sync_millis", now - interval).apply()
+    assertTrue(GitHubUpdateManager.shouldRunAutoSync(context, nowMillis = now, minIntervalMillis = interval))
+
+    // Clock rolled back behind lastSync
+    prefs.edit().putLong("last_sync_millis", now + 60_000L).apply()
+    assertTrue(GitHubUpdateManager.shouldRunAutoSync(context, nowMillis = now, minIntervalMillis = interval))
+  }
 }

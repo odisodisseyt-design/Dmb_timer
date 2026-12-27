@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -74,7 +76,9 @@ object GitHubUpdateManager {
     private const val CONNECT_TIMEOUT_MS = 6_000
     private const val READ_TIMEOUT_MS = 12_000
     private const val MAX_APK_BYTES = 120L * 1024L * 1024L
+    private const val AUTO_SYNC_MIN_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
+    private val downloadMutex = Mutex()
     private val _silentUpdateState = MutableStateFlow(SilentUpdateState())
     val silentUpdateState: StateFlow<SilentUpdateState> = _silentUpdateState.asStateFlow()
 
@@ -156,6 +160,18 @@ object GitHubUpdateManager {
             currentVersionName = currentVersionName,
             ignoreDismissed = false,
         ) as? UpdateCheckResult.Available)?.info
+    }
+
+    /** Проверяет, пора ли запускать автосинхронизацию при старте приложения (защита от лишних запросов к GitHub). */
+    internal fun shouldRunAutoSync(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis(),
+        minIntervalMillis: Long = AUTO_SYNC_MIN_INTERVAL_MS,
+    ): Boolean {
+        val lastSync = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_SYNC_MILLIS, 0L)
+        if (lastSync <= 0L || nowMillis < lastSync) return true
+        return (nowMillis - lastSync) >= minIntervalMillis
     }
 
     /** Полный тихий цикл фонового обновления: лёгкие JSON + проверка релиза + тихая предзагрузка APK. */
@@ -302,6 +318,7 @@ object GitHubUpdateManager {
             .putString(KEY_DISMISSED_VERSION, versionName)
             .apply()
         clearCachedUpdate(context)
+        cleanupOldApks(context, keepFile = null)
         refreshSilentStateFromPrefs(context)
     }
 
@@ -344,11 +361,16 @@ object GitHubUpdateManager {
             .endsWith(".apk")
     }
 
+    internal fun isDownloadedApkValid(file: File, expectedSizeBytes: Long): Boolean {
+        if (!ApkInstaller.hasValidApkSignature(file)) return false
+        if (expectedSizeBytes > 0L && file.length() != expectedSizeBytes) return false
+        return true
+    }
+
     internal fun isCachedApkReady(context: Context, info: AppUpdateInfo): File? {
         if (!isApkAssetUrl(info.downloadUrl)) return null
         val file = apkFileForVersion(context, info.versionName)
-        if (!ApkInstaller.hasValidApkSignature(file)) return null
-        if (info.sizeBytes > 0L && file.length() != info.sizeBytes) return null
+        if (!isDownloadedApkValid(file, info.sizeBytes)) return null
         return file
     }
 
@@ -368,14 +390,15 @@ object GitHubUpdateManager {
             if (!isApkAssetUrl(info.downloadUrl) || !isAllowedGitHubUrl(info.downloadUrl)) {
                 return@withContext null
             }
-            val target = apkFileForVersion(context, info.versionName)
-            isCachedApkReady(context, info)?.let { ready ->
-                cleanupOldApks(context, ready)
-                return@withContext ready
-            }
+            downloadMutex.withLock {
+                val target = apkFileForVersion(context, info.versionName)
+                isCachedApkReady(context, info)?.let { ready ->
+                    cleanupOldApks(context, ready)
+                    return@withLock ready
+                }
 
-            val tmpFile = File(updatesDir(context), "${target.name}.tmp")
-            _silentUpdateState.update {
+                val tmpFile = File(updatesDir(context), "${target.name}.tmp")
+                _silentUpdateState.update {
                 it.copy(
                     isDownloading = true,
                     downloadProgress = 0f,
@@ -434,7 +457,7 @@ object GitHubUpdateManager {
                         }
                     }
 
-                    if (!ApkInstaller.hasValidApkSignature(tmpFile)) {
+                    if (!isDownloadedApkValid(tmpFile, info.sizeBytes)) {
                         tmpFile.delete()
                         return@runCatching false
                     }
@@ -460,6 +483,7 @@ object GitHubUpdateManager {
             }
             refreshSilentStateFromPrefs(context)
             if (downloaded && target.exists()) target else null
+            }
         }
 
     suspend fun downloadAndInstallUpdate(

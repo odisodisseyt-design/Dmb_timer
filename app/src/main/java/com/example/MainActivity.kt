@@ -186,7 +186,13 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
             enabled = uiState.settings.silentUpdatesEnabled,
         )
         if (uiState.settings.silentUpdatesEnabled) {
-            val state = GitHubUpdateManager.runSilentCycle(appContext)
+            val state = withContext(Dispatchers.IO) {
+                if (GitHubUpdateManager.shouldRunAutoSync(appContext)) {
+                    GitHubUpdateManager.runSilentCycle(appContext)
+                } else {
+                    GitHubUpdateManager.refreshSilentStateFromPrefs(appContext)
+                }
+            }
             val readyInfo = state.cachedUpdate
             if (readyInfo != null &&
                 state.downloadedApkPath != null &&
