@@ -67,6 +67,7 @@ import com.example.data.GitHubUpdateManager
 import com.example.data.SilentUpdateScheduler
 import com.example.data.UpdateCheckResult
 import com.example.domain.ReleaseNotes
+import com.example.ui.components.ASSET_DIR_KPP_PODRYV
 import com.example.ui.components.ASSET_DIR_NIGHT_WATCH
 import com.example.ui.components.ASSET_DIR_POST_VVN
 import com.example.ui.components.MiniGameKind
@@ -534,6 +535,15 @@ private fun DmbAppRoot(viewModel: DmbViewModel) {
             MiniGameKind.NIGHT_WATCH -> {
                 PillowfortWebGameHost(
                     assetDir = ASSET_DIR_NIGHT_WATCH,
+                    onRoundComplete = { _, _ -> },
+                    onClose = { activeMiniGame = null },
+                    showNativeCloseButton = true,
+                )
+            }
+
+            MiniGameKind.KPP_PODRYV -> {
+                PillowfortWebGameHost(
+                    assetDir = ASSET_DIR_KPP_PODRYV,
                     onRoundComplete = { _, _ -> },
                     onClose = { activeMiniGame = null },
                     showNativeCloseButton = true,

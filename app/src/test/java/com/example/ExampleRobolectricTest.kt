@@ -172,4 +172,22 @@ class ExampleRobolectricTest {
       GitHubUpdateManager.getSavedChangelogForVersion(context, "v2.5.0"),
     )
   }
+
+  @Test
+  fun `bundled mini games include kpp podryv offline assets`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    assertEquals(3, com.example.ui.components.MiniGameKind.entries.size)
+    assertTrue(com.example.ui.components.hasBundledPillowfortGame(context, com.example.ui.components.ASSET_DIR_POST_VVN))
+    assertTrue(com.example.ui.components.hasBundledPillowfortGame(context, com.example.ui.components.ASSET_DIR_NIGHT_WATCH))
+    assertTrue(com.example.ui.components.hasBundledPillowfortGame(context, com.example.ui.components.ASSET_DIR_KPP_PODRYV))
+
+    val kppHtml = context.assets.open("${com.example.ui.components.ASSET_DIR_KPP_PODRYV}/index.html")
+      .bufferedReader()
+      .use { it.readText() }
+    assertTrue(kppHtml.contains("vendor/phaser.min.js"))
+    assertTrue(kppHtml.contains("js/bundle.js"))
+    assertTrue(!kppHtml.contains("https://"))
+    context.assets.open("${com.example.ui.components.ASSET_DIR_KPP_PODRYV}/vendor/phaser.min.js").use { }
+    context.assets.open("${com.example.ui.components.ASSET_DIR_KPP_PODRYV}/js/bundle.js").use { }
+  }
 }

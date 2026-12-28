@@ -51,6 +51,7 @@ import java.io.IOException
 
 const val ASSET_DIR_POST_VVN = "vvn_game"
 const val ASSET_DIR_NIGHT_WATCH = "sumerechnyy_dozor"
+const val ASSET_DIR_KPP_PODRYV = "kpp_podryv"
 
 private const val VIRTUAL_HOST = "appassets.androidplatform.net"
 private const val BRIDGE_NAME = "AndroidBridge"

@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +48,7 @@ import com.example.ui.theme.PixelBezelOuter
 enum class MiniGameKind {
     POST_VVN,
     NIGHT_WATCH,
+    KPP_PODRYV,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,6 +68,7 @@ fun MiniGamePickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -99,6 +104,15 @@ fun MiniGamePickerSheet(
                 badge = "Phaser · Офлайн",
                 onClick = { onSelectGame(MiniGameKind.NIGHT_WATCH) },
                 testTag = "pick_game_night_watch",
+            )
+
+            MiniGameOptionCard(
+                icon = Icons.Rounded.Security,
+                title = "КПП подрыв",
+                subtitle = "Проверка пропусков с лупой, досмотр машин и шлагбаум",
+                badge = "Phaser · Офлайн",
+                onClick = { onSelectGame(MiniGameKind.KPP_PODRYV) },
+                testTag = "pick_game_kpp_podryv",
             )
 
             Spacer(modifier = Modifier.height(4.dp))

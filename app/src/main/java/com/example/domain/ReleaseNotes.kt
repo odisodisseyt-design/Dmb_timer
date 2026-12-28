@@ -27,6 +27,10 @@ object ReleaseNotes {
             highlights = listOf(
                 ReleaseHighlight(
                     kind = ReleaseChangeKind.GAME,
+                    text = "Добавлена новая мини-игра «КПП подрыв»: проверка пропусков с лупой, досмотр машин и управление шлагбаумом.",
+                ),
+                ReleaseHighlight(
+                    kind = ReleaseChangeKind.GAME,
                     text = "Обновлена игра «Пост ВВН»: новая моделька наблюдателя с ружьём, вспышка выстрела, отдача и звук дробовика.",
                 ),
                 ReleaseHighlight(
@@ -102,7 +106,7 @@ object ReleaseNotes {
     private fun classifyChangeLine(line: String): ReleaseChangeKind {
         val lower = line.lowercase()
         return when {
-            "мини-игр" in lower || "игр" in lower || "бпла" in lower || "ввн" in lower || "аркад" in lower ->
+            "мини-игр" in lower || "игр" in lower || "бпла" in lower || "ввн" in lower || "аркад" in lower || "кпп" in lower || "шлагбаум" in lower ->
                 ReleaseChangeKind.GAME
             "тем" in lower || "палитр" in lower || "иконк" in lower || "пиксел" in lower || "спрайт" in lower || "дизайн" in lower ->
                 ReleaseChangeKind.THEME
